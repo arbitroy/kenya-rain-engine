@@ -1,0 +1,2384 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kenya's Rain Engine — Forests, Winds & The Biotic Pump</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- D3.js & TopoJSON for real cartographic projection of Kenya -->
+  <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
+  <!-- Google Fonts: Fraunces (Editorial Display), Plus Jakarta Sans (Clean UI), JetBrains Mono (Telemetry) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['Fraunces', 'Georgia', 'serif'],
+            sans: ['Plus Jakarta Sans', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            savanna: '#FBF9F5',
+            parchment: '#F3EFE6',
+            canopy: '#0B2822',
+            emeraldDeep: '#103B32',
+            leaf: '#1F7A5A',
+            monsoon: '#1E6F88',
+            terracotta: '#C85A32',
+            ochre: '#D98A2B',
+            ink: '#172320',
+            muted: '#50605B'
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #FBF9F5;
+      color: #172320;
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+    }
+    /* Custom range slider styling */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 10px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #C85A32 0%, #D98A2B 38%, #1F7A5A 75%, #0E9F6E 100%);
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #FBF9F5;
+      border: 3px solid #103B32;
+      box-shadow: 0 3px 10px rgba(11, 40, 34, 0.35);
+      margin-top: -7px;
+      transition: transform 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+    input[type="range"]::-moz-range-track {
+      height: 10px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #C85A32 0%, #D98A2B 38%, #1F7A5A 75%, #0E9F6E 100%);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #FBF9F5;
+      border: 3px solid #103B32;
+      box-shadow: 0 3px 10px rgba(11, 40, 34, 0.35);
+    }
+    /* Pulse animation for water tower markers */
+    @keyframes pulseRing {
+      0% { transform: scale(0.9); opacity: 0.75; }
+      70% { transform: scale(1.85); opacity: 0; }
+      100% { transform: scale(1.85); opacity: 0; }
+    }
+    .tower-pulse {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: pulseRing 3s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+    }
+    /* Map container aspect preservation (matches 720x780 D3 Mercator viewBox) */
+    .kenya-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 720 / 780;
+      min-height: 580px;
+      max-height: 750px;
+    }
+    @media (max-width: 640px) {
+      .kenya-stage {
+        aspect-ratio: 720 / 780;
+        min-height: 460px;
+      }
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-leaf/20 selection:text-canopy">
+
+  <!-- Toast Notification Banner (No alert() calls) -->
+  <div id="toast-banner" class="fixed bottom-5 right-5 z-50 pointer-events-none opacity-0 translate-y-3 transition-all duration-300">
+    <div class="bg-canopy text-savanna px-4 py-3 rounded-2xl shadow-xl border border-emerald-700/50 flex items-center gap-2.5 text-sm font-medium">
+      <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+      <span id="toast-message">Copied to clipboard!</span>
+    </div>
+  </div>
+
+  <!-- Sticky Navigation -->
+  <header class="sticky top-0 z-40 bg-savanna/90 backdrop-blur-md border-b border-ink/10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <a href="#" class="flex items-center gap-2.5 group">
+        <div class="w-9 h-9 rounded-xl bg-canopy text-savanna flex items-center justify-center shadow-sm group-hover:bg-leaf transition-colors">
+          <!-- Leaf + Raindrop SVG Icon -->
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+            <path d="M12 12v6M12 15l3-3M12 16l-2.5-2.5" stroke-linecap="round" />
+          </svg>
+        </div>
+        <div>
+          <span class="font-serif font-bold text-lg tracking-tight text-canopy block leading-none">Kenya’s Rain Engine</span>
+          <span class="text-[11px] font-mono uppercase tracking-wider text-muted">Winds &amp; Biotic Pump</span>
+        </div>
+      </a>
+
+      <nav class="hidden md:flex items-center gap-7 text-sm font-medium text-muted">
+        <a href="#simulator" class="hover:text-canopy transition-colors">Interactive Simulator</a>
+        <a href="#green-turkana" class="hover:text-canopy transition-colors">10,000 Yrs Ago</a>
+        <a href="#rain-engine" class="hover:text-canopy transition-colors">How Forests Pull Rain</a>
+        <a href="#tipping-point" class="hover:text-canopy transition-colors">The Tipping Point</a>
+        <a href="#toolkit" class="hover:text-canopy transition-colors">Activist Toolkit</a>
+      </nav>
+
+      <a href="#simulator" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-canopy text-savanna text-xs sm:text-sm font-semibold hover:bg-leaf transition-colors shadow-sm">
+        <span>Test the Pump</span>
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </a>
+    </div>
+  </header>
+
+  <!-- HERO SECTION -->
+  <section class="relative overflow-hidden pt-10 pb-12 sm:pt-14 sm:pb-16 border-b border-ink/10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="grid lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+        <div class="lg:col-span-7 space-y-5">
+          <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-leaf/10 border border-leaf/25 text-leaf text-xs font-mono uppercase tracking-wider font-semibold">
+            <span class="w-2 h-2 rounded-full bg-leaf animate-pulse"></span>
+            Atmospheric Ecology &amp; Land Rehabilitation
+          </div>
+          <h1 class="font-serif text-4xl sm:text-5xl lg:text-[3.4rem] font-bold text-canopy leading-[1.08] tracking-tight">
+            Trees Don’t Just Need Rain. <span class="text-leaf italic font-medium">They Pull It Inland.</span>
+          </h1>
+          <p class="text-base sm:text-lg text-muted max-w-2xl leading-relaxed">
+            Discover how Kenya’s highland forests act as a living atmospheric engine—condensing Indian Ocean monsoon winds into inland rainfall—and what happens to our rivers, farms, and drylands when we cut them down.
+          </p>
+          <div class="flex flex-wrap items-center gap-3.5 pt-2">
+            <a href="#simulator" class="px-6 py-3.5 rounded-2xl bg-canopy text-savanna font-semibold text-sm sm:text-base hover:bg-leaf transition-all shadow-md hover:shadow-lg flex items-center gap-2">
+              <span>Explore the Wind &amp; Forest Simulator</span>
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M12 5v14M5 12l7 7 7-7" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </a>
+            <a href="#green-turkana" class="px-5 py-3.5 rounded-2xl bg-parchment text-canopy border border-ink/15 font-semibold text-sm sm:text-base hover:bg-ink/5 transition-colors">
+              Why Northern Kenya Dried Up
+            </a>
+          </div>
+        </div>
+
+        <!-- Quick Visual Science Cards -->
+        <div class="lg:col-span-5 grid grid-cols-2 gap-3.5">
+          <div class="p-5 rounded-3xl bg-canopy text-savanna shadow-md flex flex-col justify-between">
+            <span class="font-mono text-xs uppercase tracking-wider text-emerald-300">Single Mature Tree</span>
+            <div class="my-3">
+              <div class="font-serif text-3xl sm:text-4xl font-bold text-white">~400 L</div>
+              <p class="text-xs text-emerald-100/80 mt-1">Water vapor exhaled skyward daily via leaf stomata.</p>
+            </div>
+            <div class="text-[11px] font-mono text-emerald-300/90 border-t border-white/10 pt-2">Vertical River Effect</div>
+          </div>
+
+          <div class="p-5 rounded-3xl bg-parchment border border-ink/10 flex flex-col justify-between">
+            <span class="font-mono text-xs uppercase tracking-wider text-monsoon font-semibold">Five Water Towers</span>
+            <div class="my-3">
+              <div class="font-serif text-3xl sm:text-4xl font-bold text-canopy">75%+</div>
+              <p class="text-xs text-muted mt-1">Of Kenya’s renewable surface water originates in highland forests.</p>
+            </div>
+            <div class="text-[11px] font-mono text-muted border-t border-ink/10 pt-2">Mau • Mt. Kenya • Aberdares</div>
+          </div>
+
+          <div class="col-span-2 p-5 rounded-3xl bg-white border border-ink/10 shadow-sm flex items-center justify-between gap-4">
+            <div>
+              <span class="font-mono text-[11px] uppercase tracking-wider text-terracotta font-semibold">Historical Warning • ~10,000 Yrs Ago</span>
+              <p class="text-sm text-ink font-medium mt-1">
+                Lake Turkana once stood <strong class="text-canopy">100m higher</strong> and overflowed into the Nile—until shifting monsoon winds cut off northern moisture.
+              </p>
+            </div>
+            <a href="#green-turkana" class="shrink-0 w-10 h-10 rounded-2xl bg-parchment flex items-center justify-center text-canopy hover:bg-canopy hover:text-savanna transition-colors" aria-label="Read about Green Turkana">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M7 17L17 7M7 7h10v10" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- INTERACTIVE SIMULATOR SANDBOX -->
+  <section id="simulator" class="py-12 sm:py-16 bg-parchment/70 border-b border-ink/10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <!-- Section Header & Era Switcher -->
+      <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-8">
+        <div>
+          <span class="font-mono text-xs uppercase tracking-widest text-leaf font-semibold">Interactive Atmospheric Sandbox</span>
+          <h2 class="font-serif text-3xl sm:text-4xl font-bold text-canopy mt-1">
+            Test the Engine: What Happens If We Restore Our Water Towers?
+          </h2>
+          <p class="text-sm sm:text-base text-muted mt-2 max-w-2xl">
+            Adjust forest cover across Kenya’s Five Water Towers or jump 10,000 years back to the African Humid Period to watch how wind currents, vegetation biomes, and cloud condensation respond.
+          </p>
+        </div>
+
+        <!-- Era Mode Pill Switcher -->
+        <div class="inline-flex p-1.5 rounded-2xl bg-canopy/10 border border-canopy/15 self-start lg:self-auto">
+          <button id="btn-era-modern" type="button" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-canopy text-savanna shadow-sm transition-all">
+            Present &amp; Future Scenario
+          </button>
+          <button id="btn-era-turkana" type="button" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-canopy hover:bg-canopy/10 transition-all">
+            10,000 Yrs Ago (Green Turkana)
+          </button>
+        </div>
+      </div>
+
+      <!-- Main Simulator Grid: Map Stage (Left) + Controls & Telemetry (Right) -->
+      <div class="grid lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+        
+        <!-- MAP + WIND PARTICLE STAGE -->
+        <div class="lg:col-span-7 bg-[#082538] rounded-3xl p-3 sm:p-5 shadow-xl border border-sky-400/25 relative overflow-hidden">
+          <!-- Top Map HUD Bar -->
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3 px-1">
+            <div class="flex items-center gap-2">
+              <span id="era-badge" class="px-3 py-1 rounded-full text-xs font-mono font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+                MODERN ERA • MONSOON RELAY
+              </span>
+              <span id="season-badge" class="px-2.5 py-1 rounded-full text-[11px] font-mono bg-sky-500/20 text-sky-200 border border-sky-400/30">
+                SE Monsoon (Long Rains)
+              </span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btn-toggle-biomes" type="button" class="px-2.5 py-1 rounded-full text-[11px] font-mono bg-emerald-500/25 text-emerald-200 border border-emerald-400/40 hover:bg-emerald-500/35 transition-colors flex items-center gap-1.5" title="Toggle Vegetation & Ecological Biomes Overlay">
+                <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                <span>Vegetation Biomes: ON</span>
+              </button>
+              <span class="text-[11px] font-mono text-sky-200/80 hidden sm:inline">Click any tower or biome</span>
+            </div>
+          </div>
+
+          <!-- Synchronized Map + Canvas Stage -->
+          <div id="kenya-stage" class="kenya-stage mx-auto rounded-2xl bg-[#082f49] border border-sky-400/30 overflow-hidden select-none shadow-inner">
+            
+            <!-- LAYER 1: Real D3-geo Mercator Cartographic SVG Map of Kenya (viewBox 0 0 720 780) -->
+            <svg id="kenya-svg" viewBox="0 0 720 780" class="w-full h-full block" aria-label="Accurate D3-geo Mercator Map of Kenya showing Vegetation Biomes, Water Towers, Rivers, Lake Turkana, Lake Victoria, Neighboring Borders, and Indian Ocean Coast">
+              <defs>
+                <!-- Radial gradients for Water Tower forest glow -->
+                <radialGradient id="forestGlowGrad" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="#10B981" stop-opacity="0.82" />
+                  <stop offset="55%" stop-color="#059669" stop-opacity="0.38" />
+                  <stop offset="100%" stop-color="#059669" stop-opacity="0" />
+                </radialGradient>
+
+                <!-- Radial gradient for Heat Dome when deforested -->
+                <radialGradient id="heatDomeGrad" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.62" />
+                  <stop offset="60%" stop-color="#C85A32" stop-opacity="0.28" />
+                  <stop offset="100%" stop-color="#C85A32" stop-opacity="0" />
+                </radialGradient>
+
+                <!-- Ancient Green Turkana lush overlay gradient -->
+                <radialGradient id="greenTurkanaGrad" cx="42%" cy="30%" r="62%">
+                  <stop offset="0%" stop-color="#34D399" stop-opacity="0.55" />
+                  <stop offset="65%" stop-color="#059669" stop-opacity="0.32" />
+                  <stop offset="100%" stop-color="#065F46" stop-opacity="0.08" />
+                </radialGradient>
+
+                <!-- Outer halo glow for Kenya's national silhouette -->
+                <filter id="kenyaOuterGlow" x="-15%" y="-15%" width="130%" height="130%">
+                  <feDropShadow dx="0" dy="0" stdDeviation="6" flood-color="#38BDF8" flood-opacity="0.45" />
+                </filter>
+
+                <!-- Botanical Stipple Patterns for Ecological Biomes -->
+                <pattern id="aridScrubPattern" width="14" height="14" patternUnits="userSpaceOnUse">
+                  <circle cx="3" cy="4" r="1.1" fill="#F59E0B" fill-opacity="0.45" />
+                  <circle cx="10" cy="11" r="0.95" fill="#FBBF24" fill-opacity="0.38" />
+                  <path d="M6 3 L10 5" stroke="#D97706" stroke-width="0.8" stroke-opacity="0.4" />
+                </pattern>
+
+                <pattern id="savannaMosaicPattern" width="16" height="16" patternUnits="userSpaceOnUse">
+                  <circle cx="4" cy="5" r="1.3" fill="#A3E635" fill-opacity="0.28" />
+                  <circle cx="12" cy="12" r="1.5" fill="#34D399" fill-opacity="0.24" />
+                </pattern>
+
+                <pattern id="canopyCrownPattern" width="10" height="10" patternUnits="userSpaceOnUse">
+                  <circle cx="3" cy="3" r="2.4" fill="#6EE7B7" fill-opacity="0.48" />
+                  <circle cx="8" cy="7" r="2.6" fill="#10B981" fill-opacity="0.58" />
+                  <circle cx="2" cy="8" r="1.7" fill="#A7F3D0" fill-opacity="0.35" />
+                </pattern>
+
+                <pattern id="agroforestryWeavePattern" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
+                  <line x1="0" y1="3" x2="12" y2="3" stroke="#34D399" stroke-width="1.6" stroke-opacity="0.72" />
+                  <line x1="0" y1="9" x2="12" y2="9" stroke="#FBBF24" stroke-width="1.2" stroke-opacity="0.62" />
+                </pattern>
+
+                <!-- Sapphire-Teal Indian Ocean Depth Gradient -->
+                <linearGradient id="oceanGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#0C4A6E" />
+                  <stop offset="55%" stop-color="#082F49" />
+                  <stop offset="100%" stop-color="#051E30" />
+                </linearGradient>
+
+                <!-- Clip path bound to Kenya's exact projected boundary -->
+                <clipPath id="kenya-clip">
+                  <path id="kenya-clip-path" d="" />
+                </clipPath>
+              </defs>
+
+              <!-- Indian Ocean Sapphire Background Zone -->
+              <rect x="0" y="0" width="720" height="780" fill="url(#oceanGrad)" />
+
+              <!-- Coastal Bathymetric Shelf Contours -->
+              <g id="coastal-shelf-layer" fill="none" stroke="#38BDF8" stroke-linecap="round" opacity="0.25" class="pointer-events-none">
+                <path id="coastal-shelf-inner" d="" stroke-width="14" stroke-opacity="0.35" />
+                <path id="coastal-shelf-outer" d="" stroke-width="32" stroke-opacity="0.18" />
+              </g>
+
+              <!-- D3 Projected Graticule (Latitude / Longitude Grid) -->
+              <g id="graticule-layer" stroke="#38BDF8" stroke-width="0.75" stroke-dasharray="3 5" fill="none" opacity="0.28"></g>
+
+              <!-- Neighboring Countries (Uganda, Tanzania, Ethiopia, Somalia, South Sudan) -->
+              <g id="neighbors-layer"></g>
+
+              <!-- KENYA MAINLAND BASE SILHOUETTE (Luminous Earth/Sage Fill + Outer Halo) -->
+              <path id="kenya-landmass" d="" fill="#1E332B" stroke="#38BDF8" stroke-width="3" stroke-linejoin="round" filter="url(#kenyaOuterGlow)" />
+
+              <!-- ECOLOGICAL VEGETATION & LAND-COVER BIOMES LAYER (Strictly Clipped to Kenya) -->
+              <g id="vegetation-biomes-layer" clip-path="url(#kenya-clip)" class="transition-opacity duration-500">
+                <!-- 1. Savanna & Highland Woodland Mosaic Base -->
+                <g id="biome-savanna" class="biome-zone cursor-pointer" data-biome="savanna">
+                  <path id="biome-savanna-fill" d="" fill="#4D7C0F" fill-opacity="0.45" class="transition-colors duration-500" />
+                  <path id="biome-savanna-texture" d="" fill="url(#savannaMosaicPattern)" />
+                </g>
+
+                <!-- 2. Northern & Northeastern Arid Scrub / Chalbi & Kaisut Desert-Steppe (Dynamic Southward Expansion) -->
+                <g id="biome-arid" class="biome-zone cursor-pointer" data-biome="arid">
+                  <path id="biome-arid-base" d="" fill="#B45309" fill-opacity="0.52" class="transition-all duration-500" />
+                  <path id="biome-arid-encroach" d="" fill="#D97706" fill-opacity="0" class="transition-all duration-500" />
+                  <path id="biome-arid-texture" d="" fill="url(#aridScrubPattern)" />
+                </g>
+
+                <!-- 3. 10,000 BP Holocene Green Turkana Savanna-Woodland & Riparian Gallery Forests -->
+                <g id="biome-holocene" class="biome-zone cursor-pointer" data-biome="holocene" opacity="0" style="transition: opacity 700ms ease;">
+                  <path id="biome-holocene-woodland" d="" fill="#059669" fill-opacity="0.76" />
+                  <path id="biome-holocene-riparian" d="" fill="#34D399" fill-opacity="0.52" />
+                  <path id="biome-holocene-texture" d="" fill="url(#canopyCrownPattern)" />
+                </g>
+
+                <!-- 4. Coastal & Mangrove Forest Belt + Lower Tana Riverine Gallery -->
+                <g id="biome-coastal" class="biome-zone cursor-pointer" data-biome="coastal">
+                  <path id="biome-coastal-fill" d="" fill="#0D9488" fill-opacity="0.82" stroke="#5EEAD4" stroke-width="1" stroke-opacity="0.55" />
+                  <path id="biome-coastal-texture" d="" fill="url(#canopyCrownPattern)" />
+                </g>
+
+                <!-- 5. Montane Closed-Canopy Forests (Five Water Towers, Kakamega & Sky Islands) -->
+                <g id="biome-montane" class="biome-zone cursor-pointer" data-biome="montane"></g>
+              </g>
+
+              <!-- Ancient Green Turkana Lush Plains Atmospheric Glow Layer (Clipped to Kenya's exact border) -->
+              <path id="ancient-green-overlay" d="" fill="url(#greenTurkanaGrad)" opacity="0" class="transition-opacity duration-700 pointer-events-none" />
+
+              <!-- Great Rift Valley Topographic Axis (D3 Projected) -->
+              <g id="rift-valley-layer" clip-path="url(#kenya-clip)" opacity="0.65" class="pointer-events-none">
+                <path id="rift-valley-band" d="" fill="none" stroke="#1E293B" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.55" />
+                <path id="rift-valley-axis" d="" fill="none" stroke="#94A3B8" stroke-width="1.1" stroke-dasharray="4 4" stroke-linecap="round" />
+              </g>
+
+              <!-- WATER BODIES (D3 Projected from Real Coordinates) -->
+              <!-- Lake Victoria (Winam Gulf & Eastern Waters) -->
+              <path id="lake-victoria-path" d="" fill="#0C4A6E" stroke="#38BDF8" stroke-width="1.8" stroke-linejoin="round" />
+
+              <!-- Ancient Mega-Lake Turkana + Sobat/Nile Overflow Channel (Visible in 10,000 Yrs Ago mode) -->
+              <g id="mega-turkana-layer" opacity="0" class="transition-opacity duration-700 pointer-events-none">
+                <path id="nile-overflow-path" d="" fill="none" stroke="#7DD3FC" stroke-width="3.8" stroke-dasharray="5 3" stroke-linecap="round" opacity="0.95" />
+                <path id="mega-turkana-path" d="" fill="#0284C7" fill-opacity="0.58" stroke="#7DD3FC" stroke-width="2" stroke-linejoin="round" />
+                <text id="nile-overflow-label" x="0" y="0" fill="#BAE6FD" font-size="10" font-weight="700" stroke="#082F49" stroke-width="2.5" paint-order="stroke">Sobat–Nile Overflow</text>
+              </g>
+
+              <!-- Present-Day Lake Turkana -->
+              <path id="present-turkana-path" d="" fill="#0C4A6E" stroke="#38BDF8" stroke-width="1.6" stroke-linejoin="round" />
+
+              <!-- MAJOR KENYAN RIVERS (D3 Projected) -->
+              <g id="kenya-rivers" fill="none" stroke="#38BDF8" stroke-linecap="round" stroke-linejoin="round" class="pointer-events-none">
+                <path id="river-tana" d="" stroke-width="2.6" opacity="0.9" />
+                <path id="river-ewaso" d="" stroke-width="2.1" opacity="0.85" />
+                <path id="river-athi" d="" stroke-width="2.2" opacity="0.85" />
+                <path id="river-mara" d="" stroke-width="2.2" opacity="0.88" />
+              </g>
+
+              <!-- DRYLAND AGROFORESTRY & GREENBELT CORRIDOR (Woven Emerald & Gold) -->
+              <g id="agroforestry-corridor" clip-path="url(#kenya-clip)" opacity="0" class="transition-opacity duration-500 cursor-pointer">
+                <path id="corridor-north-band" d="" fill="none" stroke="url(#agroforestryWeavePattern)" stroke-width="28" stroke-linecap="round" />
+                <path id="corridor-north-line" d="" fill="none" stroke="#FBBF24" stroke-width="1.8" stroke-dasharray="5 4" stroke-linecap="round" opacity="0.95" />
+                <path id="corridor-south-band" d="" fill="none" stroke="url(#agroforestryWeavePattern)" stroke-width="26" stroke-linecap="round" />
+                <path id="corridor-south-line" d="" fill="none" stroke="#FBBF24" stroke-width="1.8" stroke-dasharray="5 4" stroke-linecap="round" opacity="0.95" />
+              </g>
+
+              <!-- CRISP DOUBLE-STROKE NATIONAL BORDER OVERLAY (Ensures Kenya's Silhouette Always Pops Above Biomes) -->
+              <path id="kenya-border-crisp" d="" fill="none" stroke="#E2E8F0" stroke-width="1.8" stroke-linejoin="round" opacity="0.92" class="pointer-events-none" />
+
+              <!-- HEAT DOME ZONES (Positioned via D3 Projection) -->
+              <g id="heat-domes-layer" opacity="0.15" class="transition-opacity duration-500 pointer-events-none"></g>
+
+              <!-- KENYA'S FIVE WATER TOWERS (Positioned at Exact Real-World Coordinates via D3) -->
+              <g id="water-towers-layer"></g>
+
+              <!-- Cartographic Labels Layer (Cities, Lakes, Neighboring Countries, Equator, Indian Ocean) -->
+              <g id="cartography-labels-layer" class="pointer-events-none"></g>
+
+              <!-- Cartographic North Compass Rose & 200 km Scale Bar (Bottom-Right Corner) -->
+              <g id="cartographic-decorations" transform="translate(555, 675)" class="pointer-events-none">
+                <!-- Compass Rose -->
+                <g transform="translate(105, -18)">
+                  <circle cx="0" cy="0" r="18" fill="#082F49" fill-opacity="0.82" stroke="#38BDF8" stroke-width="1" stroke-opacity="0.55" />
+                  <polygon points="0,-14 3.5,-3 0,-5.5 -3.5,-3" fill="#38BDF8" />
+                  <polygon points="0,14 3.5,3 0,5.5 -3.5,3" fill="#64748B" />
+                  <line x1="-11" y1="0" x2="11" y2="0" stroke="#7DD3FC" stroke-width="0.9" stroke-opacity="0.6" />
+                  <text x="0" y="-21" text-anchor="middle" fill="#E2E8F0" font-size="9" font-weight="700" font-family="JetBrains Mono, monospace">N</text>
+                </g>
+                <!-- 200 km Scale Bar -->
+                <g transform="translate(0, 32)">
+                  <rect x="-8" y="-16" width="136" height="32" rx="8" fill="#082F49" fill-opacity="0.82" stroke="#38BDF8" stroke-width="0.9" stroke-opacity="0.45" />
+                  <line id="scale-bar-line" x1="8" y1="4" x2="112" y2="4" stroke="#E2E8F0" stroke-width="2" stroke-linecap="square" />
+                  <line x1="8" y1="0" x2="8" y2="8" stroke="#E2E8F0" stroke-width="1.6" />
+                  <line id="scale-bar-mid" x1="60" y1="1" x2="60" y2="7" stroke="#94A3B8" stroke-width="1.2" />
+                  <line id="scale-bar-end" x1="112" y1="0" x2="112" y2="8" stroke="#E2E8F0" stroke-width="1.6" />
+                  <text x="8" y="-3" fill="#CBD5E1" font-size="8.5" font-family="JetBrains Mono, monospace">0</text>
+                  <text id="scale-bar-mid-label" x="60" y="-3" text-anchor="middle" fill="#94A3B8" font-size="8.5" font-family="JetBrains Mono, monospace">100</text>
+                  <text id="scale-bar-end-label" x="112" y="-3" text-anchor="end" fill="#E2E8F0" font-size="8.5" font-weight="600" font-family="JetBrains Mono, monospace">200 km</text>
+                </g>
+              </g>
+            </svg>
+
+            <!-- LAYER 2: HTML5 Canvas Particle Physics Overlay (Synchronized to 720x780 D3 Mercator Space) -->
+            <canvas id="wind-canvas" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+
+            <!-- Interactive Inspector Popover Card (Bottom-Left of Map) -->
+            <div id="tower-card" class="hidden absolute bottom-3 left-3 max-w-[265px] bg-slate-950/95 backdrop-blur-md border border-emerald-400/40 rounded-2xl p-3.5 text-white shadow-xl transition-all z-20">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <span id="inspector-kicker" class="text-[10px] font-mono uppercase tracking-wider text-emerald-400 block">Kenya Water Tower</span>
+                  <h4 id="tower-card-title" class="font-serif font-bold text-base text-white leading-tight">Mau Forest Complex</h4>
+                </div>
+                <button id="tower-card-close" type="button" class="text-white/60 hover:text-white p-1" aria-label="Close card">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M18 6L6 18M6 6l12 12" stroke-linecap="round" />
+                  </svg>
+                </button>
+              </div>
+              <p id="tower-card-desc" class="text-xs text-slate-200/90 mt-1.5 leading-relaxed">
+                East Africa's largest closed-canopy montane forest, feeding 12 rivers including the Mara and Sondu-Miriu.
+              </p>
+              <div class="mt-2 pt-2 border-t border-white/10 flex items-center justify-between text-[11px] font-mono">
+                <span id="inspector-meta-label" class="text-sky-300">Rivers Fed:</span>
+                <span id="tower-card-rivers" class="text-emerald-300 font-semibold">Mara, Njoro, Ewaso</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Compact Ecological Biomes & Wind Legend -->
+          <div class="mt-3 pt-2.5 border-t border-sky-400/20 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[11px] text-sky-100/90 px-1">
+            <!-- Vegetation Biomes Swatches -->
+            <div id="biome-legend-group" class="flex flex-wrap items-center gap-3">
+              <button type="button" data-biome-btn="montane" class="flex items-center gap-1.5 hover:text-white transition-colors">
+                <span class="w-2.5 h-2.5 rounded-sm bg-emerald-400 border border-emerald-200 inline-block"></span>
+                <span>Montane Closed Canopy</span>
+              </button>
+              <button type="button" data-biome-btn="savanna" class="flex items-center gap-1.5 hover:text-white transition-colors">
+                <span class="w-2.5 h-2.5 rounded-sm bg-lime-600 border border-lime-300/60 inline-block"></span>
+                <span>Savanna-Woodland</span>
+              </button>
+              <button type="button" data-biome-btn="coastal" class="flex items-center gap-1.5 hover:text-white transition-colors">
+                <span class="w-2.5 h-2.5 rounded-sm bg-teal-500 border border-teal-200/60 inline-block"></span>
+                <span>Coastal Mangrove</span>
+              </button>
+              <button type="button" data-biome-btn="arid" class="flex items-center gap-1.5 hover:text-white transition-colors">
+                <span class="w-2.5 h-2.5 rounded-sm bg-amber-600 border border-amber-300/60 inline-block"></span>
+                <span id="hud-arid-label">Arid Acacia-Scrub</span>
+              </button>
+            </div>
+            <!-- Wind & Rain Indicators -->
+            <div class="flex items-center gap-3">
+              <div class="flex items-center gap-1.5">
+                <span class="w-3 h-0.5 bg-sky-400 inline-block"></span>
+                <span>Ocean Wind</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-sky-300 inline-block"></span>
+                <span>Condensation</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-500/80 inline-block"></span>
+                <span>Heat Dome</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- CONTROLS & LIVE TELEMETRY PANEL (Right) -->
+        <div class="lg:col-span-5 space-y-5">
+          <!-- Control Card -->
+          <div class="bg-white rounded-3xl p-6 shadow-sm border border-ink/10 space-y-6">
+            <!-- Water Tower Forest Cover Slider -->
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <label for="forest-slider" class="font-serif font-bold text-lg text-canopy">
+                  Water Tower Canopy Cover
+                </label>
+                <span id="forest-percent-badge" class="px-3 py-1 rounded-xl font-mono text-sm font-bold bg-amber-500/15 text-amber-800 border border-amber-500/30">
+                  45%
+                </span>
+              </div>
+              <input id="forest-slider" type="range" min="5" max="100" value="45" class="w-full" />
+              <div class="flex justify-between text-[11px] font-mono text-muted mt-1.5">
+                <span>10% Degraded</span>
+                <span>45% Today</span>
+                <span>85%+ Restored</span>
+              </div>
+              <!-- Preset Scenario Quick Buttons -->
+              <div class="grid grid-cols-3 gap-2 mt-3">
+                <button type="button" data-preset="12" class="preset-btn py-2 px-2.5 rounded-xl text-xs font-semibold bg-terracotta/10 text-terracotta border border-terracotta/25 hover:bg-terracotta hover:text-white transition-colors">
+                  Crisis (12%)
+                </button>
+                <button type="button" data-preset="45" class="preset-btn py-2 px-2.5 rounded-xl text-xs font-semibold bg-ochre/15 text-amber-900 border border-ochre/30 hover:bg-ochre hover:text-white transition-colors">
+                  Baseline (45%)
+                </button>
+                <button type="button" data-preset="85" class="preset-btn py-2 px-2.5 rounded-xl text-xs font-semibold bg-leaf/15 text-leaf border border-leaf/30 hover:bg-leaf hover:text-white transition-colors">
+                  Restored (85%)
+                </button>
+              </div>
+            </div>
+
+            <!-- Dryland Greenbelt Corridor Toggle -->
+            <div class="pt-4 border-t border-ink/10 flex items-center justify-between gap-4">
+              <div>
+                <div class="font-semibold text-sm text-canopy flex items-center gap-1.5">
+                  <span>Dryland Agroforestry Corridor</span>
+                  <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-leaf/10 text-leaf">Relay</span>
+                </div>
+                <p class="text-xs text-muted mt-0.5">
+                  Native tree belts bridging Machakos, Kitui, Laikipia &amp; Samburu to halt southward desert encroachment.
+                </p>
+              </div>
+              <button id="toggle-corridor" type="button" role="switch" aria-checked="false" class="relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-ink/20 transition-colors duration-200 ease-in-out focus:outline-none">
+                <span id="corridor-knob" class="pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out translate-x-0"></span>
+              </button>
+            </div>
+
+            <!-- Season Wind Direction Toggle -->
+            <div class="pt-4 border-t border-ink/10">
+              <span class="block text-xs font-mono uppercase tracking-wider text-muted mb-2">Monsoon Wind Regime</span>
+              <div class="grid grid-cols-2 gap-2">
+                <button id="btn-season-long" type="button" class="py-2.5 px-3 rounded-xl text-xs font-semibold bg-monsoon text-white shadow-sm transition-all">
+                  Long Rains (Mar–May • SE)
+                </button>
+                <button id="btn-season-short" type="button" class="py-2.5 px-3 rounded-xl text-xs font-semibold bg-parchment text-canopy border border-ink/10 hover:bg-ink/5 transition-all">
+                  Short Rains (Oct–Dec • NE)
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Dynamic Narrative & Impact Metrics Card -->
+          <div class="bg-canopy text-savanna rounded-3xl p-6 shadow-md space-y-5">
+            <div class="flex items-center justify-between">
+              <span id="status-pill" class="px-3 py-1 rounded-full text-xs font-mono font-semibold bg-amber-400/20 text-amber-200 border border-amber-300/30">
+                FRAGILE BASELINE
+              </span>
+              <span class="text-xs font-mono text-emerald-300/80">Live Atmospheric Model</span>
+            </div>
+
+            <p id="dynamic-feedback-text" class="text-sm text-emerald-50/95 leading-relaxed">
+              Partial moisture recycling continues, but erratic rains and prolonged dry spells threaten agriculture and hydropower reservoirs.
+            </p>
+
+            <!-- 3 Live Telemetry Gauges -->
+            <div class="grid grid-cols-3 gap-3 pt-1">
+              <div class="p-3 rounded-2xl bg-white/5 border border-white/10">
+                <span class="text-[10px] font-mono uppercase text-emerald-300/80 block">Inland Reach</span>
+                <span id="metric-reach" class="font-serif text-xl sm:text-2xl font-bold text-white mt-0.5 block">280 km</span>
+                <span class="text-[10px] text-white/60">Moisture penetration</span>
+              </div>
+              <div class="p-3 rounded-2xl bg-white/5 border border-white/10">
+                <span class="text-[10px] font-mono uppercase text-emerald-300/80 block">Rain Recycling</span>
+                <span id="metric-recycling" class="font-serif text-xl sm:text-2xl font-bold text-white mt-0.5 block">26%</span>
+                <span class="text-[10px] text-white/60">Canopy transpired</span>
+              </div>
+              <div class="p-3 rounded-2xl bg-white/5 border border-white/10">
+                <span class="text-[10px] font-mono uppercase text-emerald-300/80 block">River Stability</span>
+                <span id="metric-rivers" class="font-serif text-xl sm:text-2xl font-bold text-amber-300 mt-0.5 block">Seasonal</span>
+                <span class="text-[10px] text-white/60">Tana • Mara • Ewaso</span>
+              </div>
+            </div>
+
+            <!-- Activist Snapshot Share Generator -->
+            <div class="pt-3 border-t border-white/10">
+              <div class="bg-black/25 rounded-2xl p-3.5 border border-white/10 mb-3">
+                <span class="text-[10px] font-mono uppercase tracking-wider text-emerald-300 block mb-1">Activist Campaign Snapshot</span>
+                <p id="activist-snapshot-quote" class="text-xs text-white/90 italic leading-relaxed">
+                  "At 45% Water Tower cover, Kenya's Biotic Pump operates at half strength—leaving downwind farms vulnerable to monsoon cutoff."
+                </p>
+              </div>
+              <button id="btn-copy-snapshot" type="button" class="w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-canopy font-bold text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 shadow-sm">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                </svg>
+                <span>Copy Scenario Card for WhatsApp / X</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CHAPTER 1: THE ECHO OF GREEN TURKANA -->
+  <section id="green-turkana" class="py-14 sm:py-20 border-b border-ink/10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="grid lg:grid-cols-12 gap-10 items-center">
+        <div class="lg:col-span-6 space-y-5">
+          <span class="font-mono text-xs uppercase tracking-widest text-terracotta font-semibold">Chapter 01 • 10,000 Years Ago</span>
+          <h2 class="font-serif text-3xl sm:text-4xl font-bold text-canopy leading-tight">
+            Kenya Was Once Green From Coast to Border. Then the Winds Shifted.
+          </h2>
+          <p class="text-base text-muted leading-relaxed">
+            Long before modern cities or chainsaws, Northern Kenya was a landscape of vast lakes, savanna woodlands, and flowing rivers. During the <strong class="text-ink">African Humid Period</strong>, Lake Turkana sat nearly <strong class="text-ink">100 meters higher</strong> than it does today, overflowing across the plains into the Sobat and Nile river systems.
+          </p>
+          <p class="text-base text-muted leading-relaxed">
+            Northern Kenya did not turn arid because people cut down trees—it dried out over millennia as gradual shifts in Earth’s orbit weakened the monsoon winds that carried ocean moisture inland. When the winds stopped delivering rain, the vegetation collapsed, and the desert locked in.
+          </p>
+          <div class="pt-2">
+            <button id="btn-jump-turkana" type="button" class="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-monsoon/10 text-monsoon border border-monsoon/25 font-semibold text-sm hover:bg-monsoon hover:text-white transition-colors">
+              <span>View Green Turkana on the Map Above</span>
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M5 10l7-7 7 7M12 3v18" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Activist Callout Box -->
+        <div class="lg:col-span-6">
+          <div class="rounded-3xl bg-canopy text-savanna p-7 sm:p-9 shadow-lg relative overflow-hidden">
+            <div class="absolute -right-10 -top-10 w-44 h-44 rounded-full bg-leaf/20 blur-2xl pointer-events-none"></div>
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-terracotta/25 border border-terracotta/40 text-amber-200 text-xs font-mono uppercase tracking-wider mb-4">
+              Why This History Matters Today
+            </div>
+            <blockquote class="font-serif text-xl sm:text-2xl text-white leading-snug">
+              “Ancient Turkana proves that Kenya’s climate is not permanent. Once a landscape loses its moisture cycle, desert heat creates a high-pressure barrier that pushes rain clouds away.”
+            </blockquote>
+            <p class="text-sm sm:text-base text-emerald-100/85 mt-4 leading-relaxed">
+              Today, we are triggering that same atmospheric cutoff ourselves—not over thousands of years through planetary orbit, but in a single generation by stripping our highland Water Towers.
+            </p>
+            <div class="mt-6 pt-5 border-t border-white/10 grid grid-cols-2 gap-4 text-xs">
+              <div>
+                <span class="font-mono text-emerald-300 block uppercase">Holocene Shift</span>
+                <span class="text-white/85">Driven by Earth's orbital wobble over ~5,000 years</span>
+              </div>
+              <div>
+                <span class="font-mono text-amber-300 block uppercase">Modern Threat</span>
+                <span class="text-white/85">Driven by highland deforestation in under 50 years</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CHAPTER 2: KENYA'S LIVING RAIN ENGINE -->
+  <section id="rain-engine" class="py-14 sm:py-20 bg-parchment/50 border-b border-ink/10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="max-w-3xl mb-10">
+        <span class="font-mono text-xs uppercase tracking-widest text-leaf font-semibold">Chapter 02 • How The System Works</span>
+        <h2 class="font-serif text-3xl sm:text-4xl font-bold text-canopy mt-1">
+          From the Indian Ocean to the Water Towers
+        </h2>
+        <p class="text-base text-muted mt-3 leading-relaxed">
+          Every year, the Southeast and Northeast Monsoons carry trillions of liters of water vapor off the Indian Ocean toward East Africa. But ocean wind alone is not enough to water the interior—Kenya relies on a three-step biological engine to turn ocean air into inland rain:
+        </p>
+      </div>
+
+      <div class="grid md:grid-cols-3 gap-6">
+        <!-- Step 1 -->
+        <div class="bg-white rounded-3xl p-7 border border-ink/10 shadow-sm flex flex-col justify-between">
+          <div>
+            <div class="w-12 h-12 rounded-2xl bg-leaf/10 text-leaf flex items-center justify-center font-mono font-bold text-lg mb-5">
+              01
+            </div>
+            <span class="font-mono text-xs uppercase tracking-wider text-leaf font-semibold">Evapotranspiration</span>
+            <h3 class="font-serif text-2xl font-bold text-canopy mt-1 mb-3">The Canopy Pump</h3>
+            <p class="text-sm text-muted leading-relaxed">
+              A single mature indigenous tree draws hundreds of liters of groundwater through deep roots and exhales it into the sky as water vapor. Across intact forests like the Mau Complex and Mount Kenya, millions of trees act like a giant invisible river flowing upward into the atmosphere.
+            </p>
+          </div>
+          <div class="mt-6 pt-4 border-t border-ink/10 text-xs font-mono text-canopy">
+            Roots → Stomata → Atmospheric Vapor
+          </div>
+        </div>
+
+        <!-- Step 2 -->
+        <div class="bg-white rounded-3xl p-7 border border-ink/10 shadow-sm flex flex-col justify-between">
+          <div>
+            <div class="w-12 h-12 rounded-2xl bg-monsoon/10 text-monsoon flex items-center justify-center font-mono font-bold text-lg mb-5">
+              02
+            </div>
+            <span class="font-mono text-xs uppercase tracking-wider text-monsoon font-semibold">Biogenic Aerosols</span>
+            <h3 class="font-serif text-2xl font-bold text-canopy mt-1 mb-3">Microscopic Cloud Seeds</h3>
+            <p class="text-sm text-muted leading-relaxed">
+              Raindrops cannot form out of pure water vapor; they need a physical speck to cling to. Healthy forests release organic compounds—terpenes, pollen, and harmless fungal spores—that rise into the clouds and act as natural “cloud seeds,” helping moisture condense into heavy rain rather than drifting away as dry haze.
+            </p>
+          </div>
+          <div class="mt-6 pt-4 border-t border-ink/10 text-xs font-mono text-canopy">
+            Terpenes + Spores → Droplet Nucleation
+          </div>
+        </div>
+
+        <!-- Step 3 -->
+        <div class="bg-white rounded-3xl p-7 border border-ink/10 shadow-sm flex flex-col justify-between">
+          <div>
+            <div class="w-12 h-12 rounded-2xl bg-canopy text-savanna flex items-center justify-center font-mono font-bold text-lg mb-5">
+              03
+            </div>
+            <span class="font-mono text-xs uppercase tracking-wider text-canopy font-semibold">The Biotic Pump</span>
+            <h3 class="font-serif text-2xl font-bold text-canopy mt-1 mb-3">The Low-Pressure Vacuum</h3>
+            <p class="text-sm text-muted leading-relaxed">
+              When massive amounts of water vapor condense into clouds above a dense forest, air volume contracts and atmospheric pressure drops. That sudden drop creates a gentle vacuum that actively pulls fresh, moisture-laden monsoon air further inland from the Indian Ocean.
+            </p>
+          </div>
+          <div class="mt-6 pt-4 border-t border-ink/10 text-xs font-mono text-canopy">
+            Condensation Drop → Inland Monsoon Pull
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CHAPTER 3: WHAT HAPPENS WHEN WE BREAK THE PUMP -->
+  <section id="tipping-point" class="py-14 sm:py-20 border-b border-ink/10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
+        <div>
+          <span class="font-mono text-xs uppercase tracking-widest text-terracotta font-semibold">Chapter 03 • The Tipping Point</span>
+          <h2 class="font-serif text-3xl sm:text-4xl font-bold text-canopy mt-1">
+            Bare Land Doesn’t Just Lose Trees—It Pushes Rain Away.
+          </h2>
+        </div>
+
+        <!-- Mobile/Quick Toggle for Comparison Focus -->
+        <div class="inline-flex p-1 rounded-2xl bg-parchment border border-ink/10 self-start">
+          <button id="compare-btn-both" type="button" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-canopy text-savanna">Side-by-Side</button>
+          <button id="compare-btn-intact" type="button" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-canopy">Intact Canopy</button>
+          <button id="compare-btn-cleared" type="button" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-canopy">Cleared Land</button>
+        </div>
+      </div>
+
+      <div id="comparison-grid" class="grid md:grid-cols-2 gap-6">
+        <!-- Intact Forest Card -->
+        <div id="card-intact" class="rounded-3xl bg-emeraldDeep text-savanna p-7 sm:p-8 shadow-md border border-emerald-700/40 space-y-5">
+          <div class="flex items-center justify-between">
+            <span class="px-3 py-1 rounded-full text-xs font-mono font-semibold bg-emerald-400/20 text-emerald-300">HEALTHY CYCLE</span>
+            <span class="text-xs font-mono text-emerald-200/70">Intact Forest Canopy</span>
+          </div>
+          <h3 class="font-serif text-2xl font-bold text-white">Cool Air, Recycled Clouds &amp; Perennial Rivers</h3>
+          <ul class="space-y-4 text-sm text-emerald-50/90">
+            <li class="flex items-start gap-3">
+              <span class="w-6 h-6 rounded-full bg-emerald-400/20 text-emerald-300 flex items-center justify-center shrink-0 mt-0.5 font-bold">✓</span>
+              <div>
+                <strong class="text-white block">Cooler Surface Temperature:</strong>
+                Dense shade keeps ground temperatures low, allowing moist ocean air to rise smoothly and condense into rain.
+              </div>
+            </li>
+            <li class="flex items-start gap-3">
+              <span class="w-6 h-6 rounded-full bg-emerald-400/20 text-emerald-300 flex items-center justify-center shrink-0 mt-0.5 font-bold">✓</span>
+              <div>
+                <strong class="text-white block">Inland Moisture Recycling:</strong>
+                Up to half of inland rainfall is recycled forest moisture passed westward across the Rift Valley and Lake Victoria basin.
+              </div>
+            </li>
+            <li class="flex items-start gap-3">
+              <span class="w-6 h-6 rounded-full bg-emerald-400/20 text-emerald-300 flex items-center justify-center shrink-0 mt-0.5 font-bold">✓</span>
+              <div>
+                <strong class="text-white block">The Highland Sponge Effect:</strong>
+                Deep root networks trap heavy downpours, releasing clean water steadily into the Tana, Mara, Ewaso Ng'iro, and Athi rivers during dry months.
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <!-- Cleared Land Card -->
+        <div id="card-cleared" class="rounded-3xl bg-white text-ink p-7 sm:p-8 shadow-sm border-2 border-terracotta/30 space-y-5">
+          <div class="flex items-center justify-between">
+            <span class="px-3 py-1 rounded-full text-xs font-mono font-semibold bg-terracotta/15 text-terracotta">BROKEN CYCLE</span>
+            <span class="text-xs font-mono text-muted">Cleared &amp; Degraded Land</span>
+          </div>
+          <h3 class="font-serif text-2xl font-bold text-canopy">Heat Domes, Cloud Evaporation &amp; Flash Floods</h3>
+          <ul class="space-y-4 text-sm text-muted">
+            <li class="flex items-start gap-3">
+              <span class="w-6 h-6 rounded-full bg-terracotta/15 text-terracotta flex items-center justify-center shrink-0 mt-0.5 font-bold">!</span>
+              <div>
+                <strong class="text-ink block">The Heat Dome Barrier:</strong>
+                Bare soil bakes under the equatorial sun, creating rising columns of hot, dry air that evaporate approaching clouds before rain can reach the ground.
+              </div>
+            </li>
+            <li class="flex items-start gap-3">
+              <span class="w-6 h-6 rounded-full bg-terracotta/15 text-terracotta flex items-center justify-center shrink-0 mt-0.5 font-bold">!</span>
+              <div>
+                <strong class="text-ink block">Downwind Moisture Cutoff:</strong>
+                Without transpiration and condensation over the highlands, the low-pressure pull weakens, starving downwind counties of reliable rain.
+              </div>
+            </li>
+            <li class="flex items-start gap-3">
+              <span class="w-6 h-6 rounded-full bg-terracotta/15 text-terracotta flex items-center justify-center shrink-0 mt-0.5 font-bold">!</span>
+              <div>
+                <strong class="text-ink block">Flood-to-Drought Whiplash:</strong>
+                When rare storms hit bare slopes, water rushes off in destructive flash floods instead of recharging groundwater—leaving rivers dry weeks later.
+              </div>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CHAPTER 5: THE ACTIVIST TOOLKIT -->
+  <section id="toolkit" class="py-14 sm:py-20 bg-parchment/70">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="max-w-3xl mb-10">
+        <span class="font-mono text-xs uppercase tracking-widest text-leaf font-semibold">Chapter 04 • Grassroots Advocacy</span>
+        <h2 class="font-serif text-3xl sm:text-4xl font-bold text-canopy mt-1">
+          The Activist Toolkit: Take the Science to the Ground
+        </h2>
+        <p class="text-base text-muted mt-2 leading-relaxed">
+          Protecting Kenya’s forests is not just about saving wildlife or scenery—it is about defending our national water infrastructure. Tap any quote below to copy it for community barazas, school clubs, or social campaigns.
+        </p>
+      </div>
+
+      <!-- Shareable Quotes Grid -->
+      <div class="grid sm:grid-cols-2 gap-4 mb-10">
+        <button type="button" class="quote-copy-card text-left p-6 rounded-3xl bg-white border border-ink/10 hover:border-leaf shadow-sm hover:shadow-md transition-all group">
+          <div class="flex items-center justify-between text-xs font-mono text-leaf mb-2">
+            <span>SOUND-BITE 01 • DOWNWIND IMPACT</span>
+            <span class="group-hover:underline">Click to Copy</span>
+          </div>
+          <p class="font-serif text-lg text-canopy font-medium leading-snug">
+            “Cutting down a highland forest doesn't just clear land—it turns off the atmospheric pump that brings rain to farms 200 kilometers away.”
+          </p>
+        </button>
+
+        <button type="button" class="quote-copy-card text-left p-6 rounded-3xl bg-white border border-ink/10 hover:border-leaf shadow-sm hover:shadow-md transition-all group">
+          <div class="flex items-center justify-between text-xs font-mono text-terracotta mb-2">
+            <span>SOUND-BITE 02 • HISTORICAL LESSON</span>
+            <span class="group-hover:underline">Click to Copy</span>
+          </div>
+          <p class="font-serif text-lg text-canopy font-medium leading-snug">
+            “Northern Kenya dried up when ancient monsoon winds shifted. If we strip the Mau and Mount Kenya, we are shutting off our own monsoon tap.”
+          </p>
+        </button>
+
+        <button type="button" class="quote-copy-card text-left p-6 rounded-3xl bg-white border border-ink/10 hover:border-leaf shadow-sm hover:shadow-md transition-all group">
+          <div class="flex items-center justify-between text-xs font-mono text-monsoon mb-2">
+            <span>SOUND-BITE 03 • INFRASTRUCTURE FRAMING</span>
+            <span class="group-hover:underline">Click to Copy</span>
+          </div>
+          <p class="font-serif text-lg text-canopy font-medium leading-snug">
+            “Planting indigenous trees isn't charity for nature. It is critical national infrastructure for rain.”
+          </p>
+        </button>
+
+        <button type="button" class="quote-copy-card text-left p-6 rounded-3xl bg-white border border-ink/10 hover:border-leaf shadow-sm hover:shadow-md transition-all group">
+          <div class="flex items-center justify-between text-xs font-mono text-leaf mb-2">
+            <span>SOUND-BITE 04 • BIOTIC PUMP</span>
+            <span class="group-hover:underline">Click to Copy</span>
+          </div>
+          <p class="font-serif text-lg text-canopy font-medium leading-snug">
+            “A tree is a vertical river: it pulls water from the earth, seeds the clouds, and calls the ocean winds inland.”
+          </p>
+        </button>
+      </div>
+
+      <!-- Three Action Pillars for Rehabilitation -->
+      <div class="grid md:grid-cols-3 gap-6">
+        <div class="p-6 rounded-3xl bg-canopy text-savanna space-y-2.5">
+          <span class="text-xs font-mono uppercase tracking-wider text-emerald-300">Action 01</span>
+          <h3 class="font-serif text-xl font-bold text-white">Guard the Five Water Towers</h3>
+          <p class="text-sm text-emerald-100/85 leading-relaxed">
+            Back Community Forest Associations (CFAs) and perimeter protection around the <strong class="text-white">Mau Complex, Mt. Kenya, Aberdares, Cherangany Hills, and Mt. Elgon</strong>—where condensation pressure is strongest.
+          </p>
+        </div>
+
+        <div class="p-6 rounded-3xl bg-canopy text-savanna space-y-2.5">
+          <span class="text-xs font-mono uppercase tracking-wider text-amber-300">Action 02</span>
+          <h3 class="font-serif text-xl font-bold text-white">Plant Indigenous, Not Thirsty Exotics</h3>
+          <p class="text-sm text-emerald-100/85 leading-relaxed">
+            Fast-growing eucalyptus drains riparian groundwater without building healthy cloud-seeding ecology. Prioritize native species like <em class="text-emerald-200">Croton megalocarpus</em>, <em class="text-emerald-200">Prunus africana</em>, <em class="text-emerald-200">Podocarpus</em>, and <em class="text-emerald-200">Olea europaea</em>.
+          </p>
+        </div>
+
+        <div class="p-6 rounded-3xl bg-canopy text-savanna space-y-2.5">
+          <span class="text-xs font-mono uppercase tracking-wider text-sky-300">Action 03</span>
+          <h3 class="font-serif text-xl font-bold text-white">Weave Dryland Agroforestry Corridors</h3>
+          <p class="text-sm text-emerald-100/85 leading-relaxed">
+            Integrate drought-hardy native trees like <em class="text-emerald-200">Melia volkensii</em> (Mukau) and native <em class="text-emerald-200">Acacia</em> across farms in Machakos, Kitui, Laikipia, and Samburu to relay moisture inland.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="bg-canopy text-emerald-100/75 py-10 border-t border-white/10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
+      <div class="flex items-center gap-2.5">
+        <span class="font-serif font-bold text-base text-white">Kenya’s Rain Engine</span>
+        <span>•</span>
+        <span>Conceptual Atmospheric &amp; Forest Rehabilitation Simulator</span>
+      </div>
+      <div class="font-mono text-[11px] text-emerald-300/70">
+        Built for Climate Literacy &amp; Grassroots Land Restoration in Kenya
+      </div>
+    </div>
+  </footer>
+
+  <!-- INTERACTIVE SIMULATION & D3-GEO CARTOGRAPHY SCRIPT -->
+  <script>
+    (function () {
+      // --- 1. CARTOGRAPHIC GEOGRAPHY & REAL-WORLD COORDINATES (D3-GEO MERCATOR) ---
+      const SVG_W = 720;
+      const SVG_H = 780;
+
+      // High-precision offline GeoJSON boundary of Kenya
+      const KENYA_FALLBACK_GEOJSON = {
+        type: 'Feature',
+        id: '404',
+        properties: { name: 'Kenya' },
+        geometry: {
+          type: 'Polygon',
+          coordinates: [[
+            // Mandera Triangle & Ethiopia Border (Northeast to Northwest)
+            [41.88, 3.94], [41.55, 3.98], [41.15, 3.91], [40.72, 4.18], [40.15, 4.12],
+            [39.65, 3.72], [39.12, 3.55], [38.55, 3.58], [38.12, 3.68], [37.45, 3.85],
+            [36.85, 4.42], [36.45, 4.45], [36.15, 4.46],
+            // Ilemi Triangle & South Sudan Border
+            [35.95, 4.62], [35.42, 4.62], [34.85, 4.58], [34.45, 4.35], [34.02, 4.22],
+            // Uganda Border (Kidepo, Moroto, Mt. Elgon, Malaba, Busia)
+            [34.18, 3.65], [34.48, 3.12], [34.88, 2.45], [34.95, 1.85], [34.72, 1.38],
+            [34.56, 1.13], [34.35, 0.85], [34.12, 0.45], [33.92, 0.12],
+            // Lake Victoria Shoreline & Winam Gulf (Kisumu, Rusinga, Migori)
+            [34.05, -0.08], [34.35, -0.15], [34.62, -0.10], [34.76, -0.14], [34.55, -0.32],
+            [34.25, -0.42], [34.08, -0.68], [34.02, -0.92], [33.92, -1.04],
+            // Tanzania Border (Straight Rift & Kilimanjaro/Taveta Notch to Vanga)
+            [34.55, -1.35], [35.35, -1.78], [36.15, -2.18], [36.95, -2.58], [37.58, -2.92],
+            [37.68, -3.12], [37.65, -3.38], [37.82, -3.55], [38.35, -3.88], [38.85, -4.25],
+            [39.21, -4.67],
+            // Indian Ocean Coastline (Vanga, Shimoni, Mombasa, Kilifi, Malindi, Tana Delta, Lamu, Kiunga)
+            [39.38, -4.48], [39.58, -4.18], [39.68, -4.02], [39.85, -3.65], [40.02, -3.35],
+            [40.14, -3.18], [40.18, -2.85], [40.35, -2.58], [40.68, -2.42], [40.95, -2.22],
+            [41.22, -1.95], [41.56, -1.67],
+            // Somalia Straight Border back to Mandera
+            [40.99, -0.85], [40.99, 0.00], [40.99, 0.85], [40.99, 1.75], [41.35, 2.65],
+            [41.68, 3.45], [41.88, 3.94]
+          ]]
+        }
+      };
+
+      // Embedded Neighboring Countries Polygons for instant zero-network regional context
+      const NEIGHBOR_FALLBACK_FEATURES = [
+        {
+          type: 'Feature',
+          id: '800',
+          properties: { name: 'UGANDA' },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [[
+              [31.0, 4.2], [34.02, 4.22], [34.18, 3.65], [34.48, 3.12], [34.88, 2.45],
+              [34.95, 1.85], [34.72, 1.38], [34.56, 1.13], [34.35, 0.85], [34.12, 0.45],
+              [33.92, 0.12], [33.5, -0.4], [33.92, -1.04], [31.5, -1.1], [31.0, 4.2]
+            ]]
+          }
+        },
+        {
+          type: 'Feature',
+          id: '834',
+          properties: { name: 'TANZANIA' },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [[
+              [31.5, -1.1], [33.92, -1.04], [34.55, -1.35], [35.35, -1.78], [36.15, -2.18],
+              [36.95, -2.58], [37.58, -2.92], [37.68, -3.12], [37.65, -3.38], [37.82, -3.55],
+              [38.35, -3.88], [38.85, -4.25], [39.21, -4.67], [39.05, -5.8], [31.5, -5.8],
+              [31.5, -1.1]
+            ]]
+          }
+        },
+        {
+          type: 'Feature',
+          id: '231',
+          properties: { name: 'ETHIOPIA' },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [[
+              [35.42, 4.62], [35.95, 4.62], [36.15, 4.46], [36.45, 4.45], [36.85, 4.42],
+              [37.45, 3.85], [38.12, 3.68], [38.55, 3.58], [39.12, 3.55], [39.65, 3.72],
+              [40.15, 4.12], [40.72, 4.18], [41.15, 3.91], [41.55, 3.98], [41.88, 3.94],
+              [43.5, 4.8], [43.5, 6.5], [35.42, 6.5], [35.42, 4.62]
+            ]]
+          }
+        },
+        {
+          type: 'Feature',
+          id: '706',
+          properties: { name: 'SOMALIA' },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [[
+              [41.88, 3.94], [41.68, 3.45], [41.35, 2.65], [40.99, 1.75], [40.99, 0.85],
+              [40.99, 0.00], [40.99, -0.85], [41.56, -1.67], [42.6, -0.6], [44.2, 1.2],
+              [44.5, 4.8], [43.5, 4.8], [41.88, 3.94]
+            ]]
+          }
+        },
+        {
+          type: 'Feature',
+          id: '728',
+          properties: { name: 'SOUTH SUDAN' },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [[
+              [31.0, 4.2], [34.02, 4.22], [34.45, 4.35], [34.85, 4.58], [35.42, 4.62],
+              [35.42, 6.5], [31.0, 6.5], [31.0, 4.2]
+            ]]
+          }
+        }
+      ];
+
+      // Neighboring country ISO numeric codes & label coordinates
+      const NEIGHBOR_CONFIG = {
+        '800': { name: 'UGANDA', labelPos: [32.95, 1.45] },
+        '834': { name: 'TANZANIA', labelPos: [35.45, -3.55] },
+        '231': { name: 'ETHIOPIA', labelPos: [38.6, 5.15] },
+        '706': { name: 'SOMALIA', labelPos: [42.2, 1.65] },
+        '728': { name: 'SOUTH SUDAN', labelPos: [33.6, 4.75] }
+      };
+
+      // Real geographic coordinates [longitude, latitude] for Kenya's Five Water Towers
+      const WATER_TOWERS = [
+        {
+          id: 'elgon',
+          name: 'Mount Elgon Ecosystem',
+          coords: [34.56, 1.13],
+          baseRadius: 24,
+          labelOffset: [-12, -16],
+          anchor: 'end',
+          rivers: 'Nzoia, Turkwel, Malakisi',
+          desc: 'Transboundary volcanic water tower intercepting moist westerly Congo-Lake Victoria air and feeding Lake Turkana and Lake Victoria.'
+        },
+        {
+          id: 'cherangany',
+          name: 'Cherangany Hills',
+          coords: [35.45, 1.25],
+          baseRadius: 23,
+          labelOffset: [12, -14],
+          anchor: 'start',
+          rivers: 'Kerio, Nzoia, Weiwei',
+          desc: 'Ancient fault-block forest ridge bridging the Rift Valley escarpment and sustaining dryland pastoral basins to the north.'
+        },
+        {
+          id: 'mau',
+          name: 'Mau Forest Complex',
+          coords: [35.58, -0.42],
+          baseRadius: 34,
+          labelOffset: [-14, 18],
+          anchor: 'end',
+          rivers: 'Mara, Sondu, Njoro, Ewaso Nyiro',
+          desc: "East Africa's largest closed-canopy montane forest, generating massive transpiration and cloud-seeding aerosols that water western Kenya and the Mara."
+        },
+        {
+          id: 'aberdare',
+          name: 'Aberdare Range (Nyandarua)',
+          coords: [36.68, -0.42],
+          baseRadius: 27,
+          labelOffset: [-14, 15],
+          anchor: 'end',
+          rivers: 'Tana, Athi, Malewa, Chania',
+          desc: 'High-altitude cloud forest capturing southeast monsoon winds and supplying over 80% of Nairobi’s drinking water.'
+        },
+        {
+          id: 'mtkenya',
+          name: 'Mount Kenya Ecosystem',
+          coords: [37.31, -0.15],
+          baseRadius: 33,
+          labelOffset: [15, -10],
+          anchor: 'start',
+          rivers: 'Tana, Ewaso Ng’iro North',
+          desc: 'Kenya’s highest peak; its montane bamboo and podocarpus belt condenses Indian Ocean moisture to power Tana hydropower and northern rivers.'
+        }
+      ];
+
+      // Ecological Vegetation & Land-Cover Biomes Metadata (for Interactive Inspector)
+      const BIOME_INFO = {
+        montane: {
+          kicker: 'Closed-Canopy Montane & Sky-Island Forests',
+          title: 'Highland Water Towers & Cloud Forests',
+          desc: 'Dense indigenous canopies (Podocarpus, Croton, Bamboo, Olea) at 1,800–3,400m elevation. Each hectare releases millions of liters of water vapor and biogenic terpenes that nucleate raindrops and create the Biotic Pump vacuum.',
+          metaLabel: 'Moisture Role:',
+          metaValue: 'Primary Condensation Engine'
+        },
+        savanna: {
+          kicker: 'Semi-Humid Woodland & Savanna Mosaic',
+          title: 'Central & Western Agro-Ecological Belt',
+          desc: 'Combretum-Acacia woodlands and highland farm mosaics across the Rift Valley, Lake Victoria basin, and Ukambani. Relies directly on moisture recycled downwind from the Five Water Towers.',
+          metaLabel: 'Moisture Role:',
+          metaValue: 'Downwind Rain Relay'
+        },
+        coastal: {
+          kicker: 'Indian Ocean Moisture Gateway',
+          title: 'Coastal Forest Belt & Mangrove Estuaries',
+          desc: 'Stretching from Lamu’s mangrove creeks through Arabuko-Sokoke and the Lower Tana to Shimoni. Captures incoming Indian Ocean monsoon humidity first and stabilizes coastal rainfall.',
+          metaLabel: 'Moisture Role:',
+          metaValue: 'First Monsoon Landfall'
+        },
+        arid: {
+          kicker: 'Northern & Northeastern Drylands',
+          title: 'Acacia-Commiphora & Chalbi-Kaisut Scrub',
+          desc: 'Hot, low-elevation arid plains where intense surface heat creates high-pressure thermal domes. When highland forests are cleared, this arid boundary expands southward into Laikipia, Samburu, and Kitui.',
+          metaLabel: 'Climate Risk:',
+          metaValue: 'Heat-Dome Expansion Zone'
+        },
+        holocene: {
+          kicker: '10,000 BP African Humid Period Biome',
+          title: 'Holocene Green Turkana Savanna-Woodland',
+          desc: 'During the African Humid Period, stronger orbital monsoons supported lush Sudanian savanna-woodlands, gallery forests, and hippo-rich wetlands across Northern Kenya.',
+          metaLabel: 'Historical Era:',
+          metaValue: '10,000 Years Before Present'
+        },
+        corridor: {
+          kicker: 'Active Restoration Intervention',
+          title: 'Dryland Agroforestry & Greenbelt Bridge',
+          desc: 'Drought-resilient native tree corridors (Melia volkensii, Acacia tortilis, Baobab) planted across Machakos, Kitui, Laikipia, and Samburu to cool surface soils and relay monsoon vapor inland.',
+          metaLabel: 'Impact:',
+          metaValue: 'Halts Desert Encroachment'
+        }
+      };
+
+      // Geographic Polygons for Kenya's Ecological Vegetation Biomes [lon, lat]
+      const VEGETATION_POLYGONS = {
+        // Northern & Northeastern Arid Scrubland (Chalbi, Kaisut, Mandera, Wajir, Garissa)
+        aridCore: {
+          type: 'Polygon',
+          coordinates: [[
+            [34.2, 4.4], [36.2, 4.5], [38.5, 3.7], [41.9, 4.0], [41.1, 1.0],
+            [41.0, -0.8], [40.2, -1.6], [39.3, -1.2], [38.4, 0.2], [37.4, 1.1],
+            [36.3, 1.8], [35.4, 2.2], [34.5, 2.8], [34.2, 4.4]
+          ]]
+        },
+        // Southward Desertification Encroachment Zone (expands when Water Tower cover drops < 55%)
+        aridEncroach: {
+          type: 'Polygon',
+          coordinates: [[
+            [35.0, 2.4], [36.5, 1.7], [37.6, 1.0], [38.6, 0.1], [39.5, -1.3],
+            [40.3, -2.2], [39.4, -3.5], [38.2, -2.9], [37.5, -1.6], [36.7, -0.7],
+            [36.0, 0.3], [35.2, 1.3], [35.0, 2.4]
+          ]]
+        },
+        // Coastal & Mangrove Forest Belt + Lower Tana Riverine Gallery
+        coastalBelt: {
+          type: 'Polygon',
+          coordinates: [[
+            [41.58, -1.67], [41.05, -2.18], [40.42, -2.55], [40.15, -3.18], [39.68, -4.02],
+            [39.21, -4.67], [38.88, -4.22], [39.35, -3.55], [39.72, -2.85], [39.85, -1.95],
+            [40.25, -1.85], [40.95, -1.78], [41.58, -1.67]
+          ]]
+        },
+        // 10,000 BP Holocene Green Turkana Savanna-Woodland
+        holoceneWoodland: {
+          type: 'Polygon',
+          coordinates: [[
+            [34.1, 4.4], [36.5, 4.5], [39.2, 3.8], [41.8, 3.9], [41.0, 0.5],
+            [39.8, -0.8], [38.0, 0.2], [36.2, 0.9], [34.8, 1.8], [34.1, 4.4]
+          ]]
+        },
+        // 10,000 BP Riparian Gallery Forests around Mega-Lake Turkana & Kerio/Turkwel deltas
+        holoceneRiparian: {
+          type: 'Polygon',
+          coordinates: [[
+            [34.8, 4.5], [36.9, 4.4], [37.3, 2.5], [36.7, 1.4], [35.4, 1.7],
+            [34.9, 3.1], [34.8, 4.5]
+          ]]
+        },
+        // Montane Closed-Canopy & Sky-Island Forest Clusters (scale dynamically with slider)
+        montaneClusters: [
+          {
+            id: 'mau-canopy',
+            center: [35.58, -0.42],
+            coords: [[35.12, -0.05], [35.75, 0.08], [36.05, -0.35], [35.88, -0.85], [35.32, -0.88], [35.08, -0.45], [35.12, -0.05]]
+          },
+          {
+            id: 'mtkenya-canopy',
+            center: [37.31, -0.15],
+            coords: [[37.02, 0.18], [37.58, 0.14], [37.68, -0.25], [37.42, -0.52], [37.00, -0.38], [36.95, -0.05], [37.02, 0.18]]
+          },
+          {
+            id: 'aberdare-canopy',
+            center: [36.68, -0.42],
+            coords: [[36.48, -0.05], [36.85, -0.12], [36.88, -0.68], [36.58, -0.85], [36.42, -0.45], [36.48, -0.05]]
+          },
+          {
+            id: 'cherangany-canopy',
+            center: [35.45, 1.25],
+            coords: [[35.22, 1.52], [35.68, 1.48], [35.72, 1.02], [35.30, 0.96], [35.18, 1.25], [35.22, 1.52]]
+          },
+          {
+            id: 'elgon-canopy',
+            center: [34.56, 1.13],
+            coords: [[34.42, 1.35], [34.82, 1.32], [34.85, 0.95], [34.45, 0.92], [34.42, 1.35]]
+          },
+          {
+            id: 'kakamega-canopy',
+            center: [34.88, 0.28],
+            coords: [[34.72, 0.48], [35.05, 0.45], [35.02, 0.12], [34.74, 0.15], [34.72, 0.48]]
+          },
+          {
+            id: 'mathews-sky-island',
+            center: [37.32, 1.35],
+            coords: [[37.12, 1.65], [37.52, 1.58], [37.48, 1.08], [37.15, 1.12], [37.12, 1.65]]
+          },
+          {
+            id: 'marsabit-sky-island',
+            center: [37.98, 2.32],
+            coords: [[37.78, 2.52], [38.18, 2.48], [38.12, 2.12], [37.80, 2.15], [37.78, 2.52]]
+          },
+          {
+            id: 'chyulu-taita-canopy',
+            center: [38.15, -3.05],
+            coords: [[37.75, -2.55], [38.45, -3.15], [38.35, -3.55], [37.85, -3.25], [37.65, -2.75], [37.75, -2.55]]
+          }
+        ]
+      };
+
+      // Real geographic shapes & polylines for lakes, rivers, Rift Valley, corridors, and cities
+      const GEO_FEATURES = {
+        lakeTurkana: {
+          type: 'Polygon',
+          coordinates: [[
+            [35.92, 4.48], [36.22, 4.45], [36.32, 3.92], [36.42, 3.35], [36.65, 2.85],
+            [36.68, 2.42], [36.52, 2.38], [36.28, 2.75], [36.05, 3.35], [35.88, 3.95], [35.92, 4.48]
+          ]]
+        },
+        megaLakeTurkana: {
+          type: 'Polygon',
+          coordinates: [[
+            [35.55, 4.78], [36.55, 4.72], [36.85, 3.85], [37.15, 3.05], [37.05, 2.25],
+            [36.45, 2.05], [35.85, 2.55], [35.48, 3.45], [35.38, 4.25], [35.55, 4.78]
+          ]]
+        },
+        nileOverflow: {
+          type: 'LineString',
+          coordinates: [
+            [35.62, 4.55], [35.05, 4.85], [34.35, 5.25], [33.55, 5.75], [32.75, 6.25]
+          ]
+        },
+        lakeVictoriaKenya: {
+          type: 'Polygon',
+          coordinates: [[
+            [33.92, 0.12], [34.12, -0.08], [34.48, -0.15], [34.76, -0.12], [34.62, -0.28],
+            [34.28, -0.38], [34.08, -0.68], [33.92, -1.04], [33.25, -0.85], [33.15, -0.15], [33.92, 0.12]
+          ]]
+        },
+        riftValleyAxis: {
+          type: 'LineString',
+          coordinates: [
+            [36.15, 3.65], [36.05, 2.45], [36.08, 1.25], [36.07, -0.25], [36.35, -1.15], [36.08, -2.05]
+          ]
+        },
+        rivers: {
+          tana: {
+            label: 'Tana River',
+            labelPos: [39.15, -0.45],
+            coords: [
+              [37.32, -0.22], [37.85, -0.48], [38.45, -0.35], [39.15, -0.15],
+              [39.68, -0.55], [39.95, -1.35], [40.15, -2.15], [40.52, -2.53]
+            ]
+          },
+          ewaso: {
+            label: "Ewaso Ng'iro",
+            labelPos: [38.15, 0.85],
+            coords: [
+              [36.75, -0.12], [37.15, 0.35], [37.65, 0.62], [38.35, 0.72], [39.05, 0.68], [39.65, 0.55]
+            ]
+          },
+          athi: {
+            label: 'Athi–Galana',
+            labelPos: [38.35, -2.35],
+            coords: [
+              [36.72, -0.95], [37.15, -1.35], [37.75, -1.85], [38.35, -2.45], [39.15, -2.95], [40.13, -3.17]
+            ]
+          },
+          mara: {
+            label: 'Mara River',
+            labelPos: [34.88, -1.25],
+            coords: [
+              [35.55, -0.55], [35.32, -0.95], [35.02, -1.35], [34.65, -1.55], [34.05, -1.52]
+            ]
+          }
+        },
+        corridors: {
+          north: [
+            [36.75, 0.05], [37.05, 0.45], [37.35, 0.95], [37.65, 1.45], [37.95, 2.05]
+          ],
+          south: [
+            [39.85, -3.25], [39.05, -2.65], [38.25, -2.05], [37.65, -1.55], [37.15, -1.15]
+          ]
+        },
+        heatDomes: [
+          { coords: [38.35, 2.45], r: 78 },
+          { coords: [39.55, 0.45], r: 72 },
+          { coords: [38.45, -2.25], r: 66 }
+        ],
+        cities: [
+          { name: 'Nairobi', coords: [36.82, -1.29], highlight: true, anchor: 'start', dx: 8, dy: 4 },
+          { name: 'Mombasa', coords: [39.66, -4.04], highlight: true, anchor: 'start', dx: 8, dy: 4 },
+          { name: 'Kisumu', coords: [34.76, -0.09], highlight: false, anchor: 'start', dx: 7, dy: -6 },
+          { name: 'Lodwar', coords: [35.60, 3.12], highlight: false, anchor: 'end', dx: -7, dy: 4 },
+          { name: 'Garissa', coords: [39.64, -0.45], highlight: false, anchor: 'start', dx: 7, dy: 4 },
+          { name: 'Mandera', coords: [41.85, 3.93], highlight: false, anchor: 'end', dx: -7, dy: 12 }
+        ]
+      };
+
+      // --- 2. APPLICATION STATE ---
+      const state = {
+        cover: 45,          // 5 to 100 (%)
+        corridor: false,    // Dryland agroforestry bridge
+        season: 'long',     // 'long' (SE Monsoon) or 'short' (NE Monsoon)
+        era: 'modern',      // 'modern' or 'turkana' (10,000 BP)
+        showBiomes: true    // Vegetation & ecological biomes layer visibility
+      };
+
+      // --- 3. DOM REFERENCES ---
+      const slider = document.getElementById('forest-slider');
+      const percentBadge = document.getElementById('forest-percent-badge');
+      const toggleCorridorBtn = document.getElementById('toggle-corridor');
+      const corridorKnob = document.getElementById('corridor-knob');
+      const btnSeasonLong = document.getElementById('btn-season-long');
+      const btnSeasonShort = document.getElementById('btn-season-short');
+      const btnEraModern = document.getElementById('btn-era-modern');
+      const btnEraTurkana = document.getElementById('btn-era-turkana');
+      const btnToggleBiomes = document.getElementById('btn-toggle-biomes');
+
+      const eraBadge = document.getElementById('era-badge');
+      const seasonBadge = document.getElementById('season-badge');
+      const statusPill = document.getElementById('status-pill');
+      const feedbackText = document.getElementById('dynamic-feedback-text');
+      const metricReach = document.getElementById('metric-reach');
+      const metricRecycling = document.getElementById('metric-recycling');
+      const metricRivers = document.getElementById('metric-rivers');
+      const snapshotQuote = document.getElementById('activist-snapshot-quote');
+
+      // SVG Cartography Layers
+      const graticuleLayer = document.getElementById('graticule-layer');
+      const neighborsLayer = document.getElementById('neighbors-layer');
+      const kenyaLandmass = document.getElementById('kenya-landmass');
+      const kenyaBorderCrisp = document.getElementById('kenya-border-crisp');
+      const kenyaClipPath = document.getElementById('kenya-clip-path');
+      const ancientGreenOverlay = document.getElementById('ancient-green-overlay');
+      const vegetationBiomesLayer = document.getElementById('vegetation-biomes-layer');
+      const biomeMontaneGroup = document.getElementById('biome-montane');
+      const biomeLegendGroup = document.getElementById('biome-legend-group');
+      const hudAridLabel = document.getElementById('hud-arid-label');
+      const megaTurkanaLayer = document.getElementById('mega-turkana-layer');
+      const agroforestryCorridor = document.getElementById('agroforestry-corridor');
+      const heatDomesLayer = document.getElementById('heat-domes-layer');
+      const waterTowersLayer = document.getElementById('water-towers-layer');
+      const labelsLayer = document.getElementById('cartography-labels-layer');
+
+      const towerCard = document.getElementById('tower-card');
+      const inspectorKicker = document.getElementById('inspector-kicker');
+      const towerCardTitle = document.getElementById('tower-card-title');
+      const towerCardDesc = document.getElementById('tower-card-desc');
+      const inspectorMetaLabel = document.getElementById('inspector-meta-label');
+      const towerCardRivers = document.getElementById('tower-card-rivers');
+      const towerCardClose = document.getElementById('tower-card-close');
+
+      // D3 Projection & Projected Nodes (populated once map loads)
+      let projection = null;
+      let geoPath = null;
+      let projectedTowers = [];
+      let projectedHeatDomes = [];
+      let projectedCorridorNodes = [];
+
+      function svgEl(tag, attrs = {}) {
+        const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+        for (const [k, v] of Object.entries(attrs)) {
+          el.setAttribute(k, v);
+        }
+        return el;
+      }
+
+      function showInspectorCard({ kicker, title, desc, metaLabel, metaValue }) {
+        inspectorKicker.textContent = kicker;
+        towerCardTitle.textContent = title;
+        towerCardDesc.textContent = desc;
+        inspectorMetaLabel.textContent = metaLabel;
+        towerCardRivers.textContent = metaValue;
+        towerCard.classList.remove('hidden');
+      }
+
+      // --- 4. BUILD ACCURATE D3-GEO CARTOGRAPHIC MAP ---
+      function renderCartographicMap(kenyaFeature, neighborFeatures = []) {
+        // Fit D3 Mercator projection cleanly to Kenya so it fills ~80% of the map stage prominently
+        projection = d3.geoMercator().fitExtent(
+          [[38, 38], [SVG_W - 38, SVG_H - 38]],
+          kenyaFeature
+        );
+        geoPath = d3.geoPath().projection(projection);
+
+        // 0. Render Coastal Bathymetric Shelf along Kenya's Indian Ocean Coast
+        const coastalShelfLine = {
+          type: 'LineString',
+          coordinates: [
+            [41.58, -1.67], [41.22, -1.95], [40.95, -2.22], [40.68, -2.42],
+            [40.35, -2.58], [40.14, -3.18], [39.85, -3.65], [39.68, -4.02],
+            [39.38, -4.48], [39.21, -4.67]
+          ]
+        };
+        const shelfPathD = geoPath(coastalShelfLine);
+        document.getElementById('coastal-shelf-inner').setAttribute('d', shelfPathD);
+        document.getElementById('coastal-shelf-outer').setAttribute('d', shelfPathD);
+
+        // 1. Render Graticule (2° lat/lon lines + Equator highlight)
+        graticuleLayer.innerHTML = '';
+        const graticule = d3.geoGraticule().step([2, 2]).extent([[30, -7], [46, 8]]);
+        graticuleLayer.appendChild(svgEl('path', { d: geoPath(graticule()) }));
+
+        const equatorLine = { type: 'LineString', coordinates: [[30, 0], [46, 0]] };
+        graticuleLayer.appendChild(svgEl('path', {
+          d: geoPath(equatorLine),
+          stroke: '#7DD3FC',
+          'stroke-width': '1.2',
+          'stroke-dasharray': '5 4',
+          opacity: '0.65'
+        }));
+
+        // 2. Render Neighboring Countries
+        neighborsLayer.innerHTML = '';
+        neighborFeatures.forEach(feat => {
+          neighborsLayer.appendChild(svgEl('path', {
+            d: geoPath(feat),
+            fill: '#162231',
+            stroke: '#2D4159',
+            'stroke-width': '1.2',
+            opacity: '0.94'
+          }));
+        });
+
+        // 3. Render Kenya Main Polygon, Crisp Border Overlay, Clip Path & Ancient Green Turkana Overlay
+        const kenyaPathD = geoPath(kenyaFeature);
+        kenyaLandmass.setAttribute('d', kenyaPathD);
+        kenyaBorderCrisp.setAttribute('d', kenyaPathD);
+        kenyaClipPath.setAttribute('d', kenyaPathD);
+        ancientGreenOverlay.setAttribute('d', kenyaPathD);
+
+        // 3b. Render Ecological Vegetation & Land-Cover Biomes (Clipped to Kenya)
+        document.getElementById('biome-savanna-fill').setAttribute('d', kenyaPathD);
+        document.getElementById('biome-savanna-texture').setAttribute('d', kenyaPathD);
+
+        const aridCoreD = geoPath(VEGETATION_POLYGONS.aridCore);
+        const aridEncroachD = geoPath(VEGETATION_POLYGONS.aridEncroach);
+        document.getElementById('biome-arid-base').setAttribute('d', aridCoreD);
+        document.getElementById('biome-arid-encroach').setAttribute('d', aridEncroachD);
+        document.getElementById('biome-arid-texture').setAttribute('d', aridCoreD);
+
+        const coastalD = geoPath(VEGETATION_POLYGONS.coastalBelt);
+        document.getElementById('biome-coastal-fill').setAttribute('d', coastalD);
+        document.getElementById('biome-coastal-texture').setAttribute('d', coastalD);
+
+        document.getElementById('biome-holocene-woodland').setAttribute('d', geoPath(VEGETATION_POLYGONS.holoceneWoodland));
+        document.getElementById('biome-holocene-riparian').setAttribute('d', geoPath(VEGETATION_POLYGONS.holoceneRiparian));
+        document.getElementById('biome-holocene-texture').setAttribute('d', geoPath(VEGETATION_POLYGONS.holoceneWoodland));
+
+        // Render Montane Closed-Canopy & Sky-Island Forest Polygons
+        biomeMontaneGroup.innerHTML = '';
+        VEGETATION_POLYGONS.montaneClusters.forEach(cluster => {
+          const [cx, cy] = projection(cluster.center);
+          const polyD = geoPath({ type: 'Polygon', coordinates: [cluster.coords] });
+
+          const g = svgEl('g', {
+            class: 'montane-canopy-cluster',
+            'data-cx': cx.toFixed(1),
+            'data-cy': cy.toFixed(1),
+            style: `transform-origin: ${cx.toFixed(1)}px ${cy.toFixed(1)}px; transition: transform 350ms ease, opacity 350ms ease;`
+          });
+
+          g.appendChild(svgEl('path', {
+            d: polyD,
+            fill: '#10B981',
+            'fill-opacity': '0.88',
+            stroke: '#6EE7B7',
+            'stroke-width': '1.4',
+            'stroke-opacity': '0.85',
+            'stroke-linejoin': 'round'
+          }));
+
+          g.appendChild(svgEl('path', {
+            d: polyD,
+            fill: 'url(#canopyCrownPattern)'
+          }));
+
+          biomeMontaneGroup.appendChild(g);
+        });
+
+        // 4. Render Great Rift Valley Axis
+        const riftD = geoPath(GEO_FEATURES.riftValleyAxis);
+        document.getElementById('rift-valley-band').setAttribute('d', riftD);
+        document.getElementById('rift-valley-axis').setAttribute('d', riftD);
+
+        // 5. Render Lakes (Victoria, Present Turkana, Ancient Mega-Lake Turkana + Sobat/Nile Overflow)
+        document.getElementById('lake-victoria-path').setAttribute('d', geoPath(GEO_FEATURES.lakeVictoriaKenya));
+        document.getElementById('present-turkana-path').setAttribute('d', geoPath(GEO_FEATURES.lakeTurkana));
+        document.getElementById('mega-turkana-path').setAttribute('d', geoPath(GEO_FEATURES.megaLakeTurkana));
+        document.getElementById('nile-overflow-path').setAttribute('d', geoPath(GEO_FEATURES.nileOverflow));
+
+        const [nileLblX, nileLblY] = projection([34.4, 5.45]);
+        const nileLbl = document.getElementById('nile-overflow-label');
+        nileLbl.setAttribute('x', nileLblX);
+        nileLbl.setAttribute('y', nileLblY);
+
+        // 6. Render Major Rivers (Tana, Ewaso Ng'iro, Athi-Galana, Mara)
+        document.getElementById('river-tana').setAttribute('d', geoPath({ type: 'LineString', coordinates: GEO_FEATURES.rivers.tana.coords }));
+        document.getElementById('river-ewaso').setAttribute('d', geoPath({ type: 'LineString', coordinates: GEO_FEATURES.rivers.ewaso.coords }));
+        document.getElementById('river-athi').setAttribute('d', geoPath({ type: 'LineString', coordinates: GEO_FEATURES.rivers.athi.coords }));
+        document.getElementById('river-mara').setAttribute('d', geoPath({ type: 'LineString', coordinates: GEO_FEATURES.rivers.mara.coords }));
+
+        // 7. Render Dryland Agroforestry Corridors & Compute Canvas Physics Nodes
+        const northCorridorD = geoPath({ type: 'LineString', coordinates: GEO_FEATURES.corridors.north });
+        const southCorridorD = geoPath({ type: 'LineString', coordinates: GEO_FEATURES.corridors.south });
+        document.getElementById('corridor-north-band').setAttribute('d', northCorridorD);
+        document.getElementById('corridor-north-line').setAttribute('d', northCorridorD);
+        document.getElementById('corridor-south-band').setAttribute('d', southCorridorD);
+        document.getElementById('corridor-south-line').setAttribute('d', southCorridorD);
+
+        projectedCorridorNodes = [
+          ...GEO_FEATURES.corridors.north,
+          ...GEO_FEATURES.corridors.south
+        ].map(c => {
+          const [px, py] = projection(c);
+          return { x: px, y: py };
+        });
+
+        // 8. Render Heat Domes & Compute Canvas Physics Nodes
+        heatDomesLayer.innerHTML = '';
+        projectedHeatDomes = GEO_FEATURES.heatDomes.map(hd => {
+          const [hx, hy] = projection(hd.coords);
+          heatDomesLayer.appendChild(svgEl('circle', {
+            cx: hx.toFixed(1),
+            cy: hy.toFixed(1),
+            r: hd.r,
+            fill: 'url(#heatDomeGrad)'
+          }));
+          return { x: hx, y: hy, r: hd.r };
+        });
+
+        // 9. Render Five Water Towers at Exact Coordinates
+        waterTowersLayer.innerHTML = '';
+        projectedTowers = WATER_TOWERS.map(tw => {
+          const [tx, ty] = projection(tw.coords);
+          return { ...tw, x: tx, y: ty };
+        });
+
+        projectedTowers.forEach(tw => {
+          const g = svgEl('g', {
+            class: 'water-tower-node cursor-pointer',
+            'data-tower': tw.id,
+            transform: `translate(${tw.x.toFixed(1)}, ${tw.y.toFixed(1)})`
+          });
+
+          g.appendChild(svgEl('circle', {
+            class: 'tower-canopy',
+            r: tw.baseRadius,
+            fill: 'url(#forestGlowGrad)'
+          }));
+
+          g.appendChild(svgEl('circle', {
+            class: 'tower-pulse',
+            r: '9',
+            fill: 'none',
+            stroke: '#34D399',
+            'stroke-width': '1.6'
+          }));
+
+          g.appendChild(svgEl('circle', {
+            r: '5.5',
+            fill: '#10B981',
+            stroke: '#ECFDF5',
+            'stroke-width': '2'
+          }));
+
+          const label = svgEl('text', {
+            x: tw.labelOffset[0],
+            y: tw.labelOffset[1],
+            'text-anchor': tw.anchor,
+            fill: '#ECFDF5',
+            'font-size': '10.5',
+            'font-weight': '800',
+            'letter-spacing': '0.4',
+            stroke: '#06241E',
+            'stroke-width': '3',
+            'paint-order': 'stroke'
+          });
+          label.textContent = tw.name.replace(' Ecosystem', '').replace(' Complex', '').replace(' (Nyandarua)', '').toUpperCase();
+          g.appendChild(label);
+
+          g.addEventListener('click', (e) => {
+            e.stopPropagation();
+            showInspectorCard({
+              kicker: 'Kenya Water Tower',
+              title: tw.name,
+              desc: tw.desc,
+              metaLabel: 'Rivers Fed:',
+              metaValue: tw.rivers
+            });
+          });
+
+          waterTowersLayer.appendChild(g);
+        });
+
+        // 10. Render Crisp Cartographic Labels (Cities, Lakes, Neighbor Labels, Equator, Indian Ocean)
+        labelsLayer.innerHTML = '';
+
+        // Neighboring country names
+        Object.values(NEIGHBOR_CONFIG).forEach(nb => {
+          const [nx, ny] = projection(nb.labelPos);
+          const t = svgEl('text', {
+            x: nx.toFixed(1),
+            y: ny.toFixed(1),
+            'text-anchor': 'middle',
+            fill: '#64748B',
+            'font-size': '10',
+            'font-weight': '700',
+            'letter-spacing': '2.2'
+          });
+          t.textContent = nb.name;
+          labelsLayer.appendChild(t);
+        });
+
+        // Lake Labels
+        const [ltX, ltY] = projection([36.68, 3.45]);
+        const ltText = svgEl('text', {
+          x: ltX,
+          y: ltY,
+          fill: '#BAE6FD',
+          'font-size': '10.5',
+          'font-weight': '700',
+          stroke: '#082F49',
+          'stroke-width': '2.5',
+          'paint-order': 'stroke'
+        });
+        ltText.textContent = 'LAKE TURKANA';
+        labelsLayer.appendChild(ltText);
+
+        const [lvX, lvY] = projection([33.62, -0.55]);
+        const lvText = svgEl('text', {
+          x: lvX,
+          y: lvY,
+          fill: '#BAE6FD',
+          'font-size': '10.5',
+          'font-weight': '700',
+          stroke: '#082F49',
+          'stroke-width': '2.5',
+          'paint-order': 'stroke'
+        });
+        lvText.textContent = 'LAKE VICTORIA';
+        labelsLayer.appendChild(lvText);
+
+        // River Labels
+        Object.values(GEO_FEATURES.rivers).forEach(rv => {
+          const [rx, ry] = projection(rv.labelPos);
+          const rt = svgEl('text', {
+            x: rx.toFixed(1),
+            y: ry.toFixed(1),
+            fill: '#BAE6FD',
+            'font-size': '9.5',
+            'font-weight': '600',
+            opacity: '0.92',
+            stroke: '#082F49',
+            'stroke-width': '2.2',
+            'paint-order': 'stroke'
+          });
+          rt.textContent = rv.label;
+          labelsLayer.appendChild(rt);
+        });
+
+        // Reference Cities
+        GEO_FEATURES.cities.forEach(city => {
+          const [cx, cy] = projection(city.coords);
+          labelsLayer.appendChild(svgEl('circle', {
+            cx: cx.toFixed(1),
+            cy: cy.toFixed(1),
+            r: city.highlight ? '3.8' : '2.7',
+            fill: city.highlight ? '#34D399' : '#F8FAFC',
+            stroke: '#082F49',
+            'stroke-width': '1.2'
+          }));
+          const ct = svgEl('text', {
+            x: (cx + (city.dx || 7)).toFixed(1),
+            y: (cy + (city.dy || 4)).toFixed(1),
+            'text-anchor': city.anchor || 'start',
+            fill: city.highlight ? '#FFFFFF' : '#E2E8F0',
+            'font-size': city.highlight ? '11' : '9.5',
+            'font-weight': city.highlight ? '800' : '600',
+            'letter-spacing': '0.5',
+            stroke: '#0F172A',
+            'stroke-width': '2.6',
+            'paint-order': 'stroke'
+          });
+          ct.textContent = city.name.toUpperCase();
+          labelsLayer.appendChild(ct);
+        });
+
+        // Equator 0° label near Indian Ocean
+        const [eqX, eqY] = projection([41.15, 0]);
+        const eqText = svgEl('text', {
+          x: eqX + 8,
+          y: eqY - 5,
+          fill: '#7DD3FC',
+          'font-size': '9.5',
+          'font-weight': '700',
+          'font-family': 'JetBrains Mono, monospace',
+          'letter-spacing': '1'
+        });
+        eqText.textContent = 'EQUATOR 0°';
+        labelsLayer.appendChild(eqText);
+
+        // Northern Arid Plains & Indian Ocean Region Titles
+        const [napX, napY] = projection([38.75, 2.75]);
+        const napText = svgEl('text', {
+          x: napX,
+          y: napY,
+          'text-anchor': 'middle',
+          fill: '#FDE68A',
+          'font-size': '10',
+          'font-weight': '700',
+          'letter-spacing': '1.6',
+          opacity: '0.88',
+          stroke: '#451A03',
+          'stroke-width': '2.2',
+          'paint-order': 'stroke'
+        });
+        napText.textContent = 'NORTHERN ARID PLAINS';
+        labelsLayer.appendChild(napText);
+
+        const [ioX, ioY] = projection([41.35, -3.55]);
+        const ioText = svgEl('text', {
+          x: ioX,
+          y: ioY,
+          'text-anchor': 'middle',
+          fill: '#7DD3FC',
+          'font-size': '12',
+          'font-weight': '800',
+          'letter-spacing': '2.2',
+          opacity: '0.92'
+        });
+        ioText.textContent = 'INDIAN OCEAN';
+        labelsLayer.appendChild(ioText);
+
+        // Update 200 km Scale Bar width dynamically based on D3 Mercator projection at the Equator
+        const eqStart = projection([37.0, 0.0]);
+        const eqEnd = projection([38.80, 0.0]);
+        let px200 = 95;
+        if (Array.isArray(eqStart) && Array.isArray(eqEnd)) {
+          px200 = Math.max(60, Math.min(130, Math.round(eqEnd[0] - eqStart[0])));
+        }
+        const barEnd = 8 + px200;
+        const barMid = 8 + Math.round(px200 / 2);
+        const scaleBarLine = document.getElementById('scale-bar-line');
+        const scaleBarMid = document.getElementById('scale-bar-mid');
+        const scaleBarEnd = document.getElementById('scale-bar-end');
+        const scaleBarMidLabel = document.getElementById('scale-bar-mid-label');
+        const scaleBarEndLabel = document.getElementById('scale-bar-end-label');
+        if (scaleBarLine) scaleBarLine.setAttribute('x2', String(barEnd));
+        if (scaleBarMid) {
+          scaleBarMid.setAttribute('x1', String(barMid));
+          scaleBarMid.setAttribute('x2', String(barMid));
+        }
+        if (scaleBarEnd) {
+          scaleBarEnd.setAttribute('x1', String(barEnd));
+          scaleBarEnd.setAttribute('x2', String(barEnd));
+        }
+        if (scaleBarMidLabel) scaleBarMidLabel.setAttribute('x', String(barMid));
+        if (scaleBarEndLabel) scaleBarEndLabel.setAttribute('x', String(barEnd));
+      }
+
+      async function loadKenyaGeography() {
+        // 1. Render immediately on frame 1 using embedded high-precision GeoJSON
+        renderCartographicMap(KENYA_FALLBACK_GEOJSON, NEIGHBOR_FALLBACK_FEATURES);
+        initParticles();
+        syncSimulationUI();
+
+        // 2. Optionally upgrade asynchronously if Natural Earth TopoJSON is reachable
+        try {
+          const response = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json');
+          if (!response.ok) return;
+          const worldData = await response.json();
+          const countries = topojson.feature(worldData, worldData.objects.countries).features;
+
+          const kenyaFeature = countries.find(f => String(f.id) === '404');
+          const neighborFeatures = countries.filter(f => Object.prototype.hasOwnProperty.call(NEIGHBOR_CONFIG, String(f.id)));
+
+          if (kenyaFeature) {
+            renderCartographicMap(kenyaFeature, neighborFeatures.length ? neighborFeatures : NEIGHBOR_FALLBACK_FEATURES);
+            syncSimulationUI();
+          }
+        } catch (err) {
+          // Embedded high-precision GeoJSON is already rendered cleanly
+        }
+      }
+
+      // --- 5. CANVAS PARTICLE ENGINE (SYNCHRONIZED TO 720x780 D3 MERCATOR SPACE) ---
+      const canvas = document.getElementById('wind-canvas');
+      const ctx = canvas.getContext('2d');
+      const stage = document.getElementById('kenya-stage');
+
+      const PARTICLE_COUNT = 240;
+      const particles = [];
+
+      function resizeCanvas() {
+        const rect = stage.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+        canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+        ctx.setTransform(canvas.width / SVG_W, 0, 0, canvas.height / SVG_H, 0, 0);
+      }
+
+      function spawnParticle(p = {}, randomX = false) {
+        const isShort = state.season === 'short';
+        const isTurkana = state.era === 'turkana';
+
+        // Spawn along Indian Ocean coastline & eastern approach
+        p.x = randomX ? (60 + Math.random() * 640) : (515 + Math.random() * 195);
+        if (isTurkana) {
+          p.y = 70 + Math.random() * 620;
+        } else if (isShort) {
+          p.y = 85 + Math.random() * 440;
+        } else {
+          p.y = 320 + Math.random() * 420;
+        }
+
+        p.history = [];
+        p.maxLen = 10 + Math.floor(Math.random() * 10);
+        p.speed = 1.45 + Math.random() * 1.1;
+        p.moisture = 0.72; // 0 = dry/evaporated, 1 = saturated cloud-seeded
+        p.raining = 0;
+        p.life = 0;
+        p.maxLife = 175 + Math.floor(Math.random() * 135);
+        return p;
+      }
+
+      function initParticles() {
+        particles.length = 0;
+        for (let i = 0; i < PARTICLE_COUNT; i++) {
+          particles.push(spawnParticle({}, true));
+        }
+      }
+
+      function updateParticles() {
+        if (!projectedTowers.length) return;
+
+        const isTurkana = state.era === 'turkana';
+        const effectiveCover = isTurkana ? 0.95 : (state.cover / 100);
+        const isShort = state.season === 'short';
+
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          p.life++;
+
+          // Base Monsoon Wind Vector in D3 Mercator space
+          let vx = isShort ? -1.45 : -1.55;
+          let vy = isShort ? 0.58 : -0.78;
+
+          // 1. Biotic Pump Low-Pressure Pull toward Kenya's Five Water Towers
+          let nearestDist = 9999;
+          for (let t = 0; t < projectedTowers.length; t++) {
+            const tw = projectedTowers[t];
+            const dx = tw.x - p.x;
+            const dy = tw.y - p.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist < nearestDist) nearestDist = dist;
+
+            if (dist < 280 && dist > 8) {
+              const pull = (effectiveCover * 0.62) * (1 - dist / 280);
+              vx += (dx / dist) * pull;
+              vy += (dy / dist) * pull;
+            }
+          }
+
+          // 2. Dryland Agroforestry Corridor Relay Pull
+          if (state.corridor && !isTurkana) {
+            for (let c = 0; c < projectedCorridorNodes.length; c++) {
+              const cn = projectedCorridorNodes[c];
+              const dx = cn.x - p.x;
+              const dy = cn.y - p.y;
+              const dist = Math.hypot(dx, dy);
+              if (dist < 130 && dist > 6) {
+                vx += (dx / dist) * 0.24;
+                vy += (dy / dist) * 0.22;
+                p.moisture = Math.min(1, p.moisture + 0.009);
+              }
+            }
+          }
+
+          // 3. Heat Dome High-Pressure Deflection (when forest cover is low in modern mode)
+          if (!isTurkana && effectiveCover < 0.55) {
+            const heatStrength = (0.55 - effectiveCover) * 1.9;
+            for (let h = 0; h < projectedHeatDomes.length; h++) {
+              const hd = projectedHeatDomes[h];
+              const dx = p.x - hd.x;
+              const dy = p.y - hd.y;
+              const dist = Math.hypot(dx, dy);
+              if (dist < hd.r * 1.4 && dist > 4) {
+                const repel = heatStrength * (1 - dist / (hd.r * 1.4));
+                vx += (dx / dist) * repel * 0.9;
+                vy += (dy / dist) * repel * 0.9;
+                p.moisture = Math.max(0.08, p.moisture - 0.015 * heatStrength);
+              }
+            }
+          }
+
+          // 4. Canopy Condensation & Cloud-Seeding Trigger
+          const condensationRadius = 32 + effectiveCover * 48;
+          if (nearestDist < condensationRadius && effectiveCover > 0.22) {
+            p.moisture = Math.min(1, p.moisture + 0.024 * effectiveCover);
+            if (Math.random() < 0.08 * effectiveCover) {
+              p.raining = 16;
+            }
+          } else if (isTurkana && p.y < 360 && p.x > 160 && p.x < 520) {
+            p.moisture = Math.min(1, p.moisture + 0.016);
+            if (Math.random() < 0.055) p.raining = 14;
+          } else {
+            p.moisture = Math.max(0.12, p.moisture - (0.0065 * (1.15 - effectiveCover)));
+          }
+
+          if (p.raining > 0) p.raining--;
+
+          // Smooth organic atmospheric wave turbulence
+          const wave = Math.sin((p.x + p.life * 2) * 0.018) * 0.2;
+          p.x += (vx * p.speed);
+          p.y += (vy * p.speed) + wave;
+
+          p.history.push({ x: p.x, y: p.y });
+          if (p.history.length > p.maxLen) {
+            p.history.shift();
+          }
+
+          if (p.x < 40 || p.y < 25 || p.y > 755 || p.life > p.maxLife) {
+            spawnParticle(p, false);
+          }
+        }
+      }
+
+      function drawParticles() {
+        ctx.clearRect(0, 0, SVG_W, SVG_H);
+
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          if (p.history.length < 2) continue;
+
+          ctx.beginPath();
+          ctx.moveTo(p.history[0].x, p.history[0].y);
+          for (let j = 1; j < p.history.length; j++) {
+            ctx.lineTo(p.history[j].x, p.history[j].y);
+          }
+
+          if (p.moisture > 0.78) {
+            ctx.strokeStyle = 'rgba(110, 231, 183, 0.85)';
+            ctx.lineWidth = 2.0;
+          } else if (p.moisture > 0.42) {
+            ctx.strokeStyle = 'rgba(125, 211, 252, 0.72)';
+            ctx.lineWidth = 1.65;
+          } else {
+            ctx.strokeStyle = 'rgba(251, 191, 36, 0.62)';
+            ctx.lineWidth = 1.4;
+          }
+          ctx.lineCap = 'round';
+          ctx.stroke();
+
+          // Draw condensation droplet & falling rain fleck
+          if (p.raining > 0) {
+            ctx.fillStyle = 'rgba(186, 230, 253, 0.96)';
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 2.7, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = 'rgba(125, 211, 252, 0.85)';
+            ctx.lineWidth = 1.3;
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y + 3);
+            ctx.lineTo(p.x - 1.5, p.y + 11);
+            ctx.stroke();
+          }
+        }
+      }
+
+      function animationLoop() {
+        updateParticles();
+        drawParticles();
+        requestAnimationFrame(animationLoop);
+      }
+
+      // --- 6. SYNCHRONIZE UI, VEGETATION BIOMES & TELEMETRY ---
+      function syncSimulationUI() {
+        const isTurkana = state.era === 'turkana';
+        const cover = isTurkana ? 95 : state.cover;
+        const effectiveCover = Math.min(100, cover + (state.corridor && !isTurkana ? 12 : 0));
+
+        // 0. Toggle Vegetation Biomes Master Visibility
+        vegetationBiomesLayer.style.opacity = state.showBiomes ? '1' : '0';
+        biomeLegendGroup.style.opacity = state.showBiomes ? '1' : '0.45';
+        btnToggleBiomes.innerHTML = state.showBiomes
+          ? '<span class="w-2 h-2 rounded-full bg-emerald-400"></span><span>Vegetation Biomes: ON</span>'
+          : '<span class="w-2 h-2 rounded-full bg-slate-400"></span><span>Vegetation Biomes: OFF</span>';
+
+        // 1. Savanna Mosaic shifts between parched ochre-olive (low cover) and lush emerald-sage (high cover)
+        const savannaFill = document.getElementById('biome-savanna-fill');
+        if (isTurkana || cover >= 65) {
+          kenyaLandmass.setAttribute('fill', '#19352B');
+          savannaFill.setAttribute('fill', '#4D7C0F');
+          savannaFill.setAttribute('fill-opacity', '0.52');
+        } else if (cover >= 30) {
+          kenyaLandmass.setAttribute('fill', '#1E332B');
+          savannaFill.setAttribute('fill', '#4D7C0F');
+          savannaFill.setAttribute('fill-opacity', '0.45');
+        } else {
+          kenyaLandmass.setAttribute('fill', '#2B2720');
+          savannaFill.setAttribute('fill', '#A16207');
+          savannaFill.setAttribute('fill-opacity', '0.50');
+        }
+
+        // 2. Arid Northern Scrub & Southward Desertification Encroachment
+        const aridBase = document.getElementById('biome-arid-base');
+        const aridEncroach = document.getElementById('biome-arid-encroach');
+        const aridTexture = document.getElementById('biome-arid-texture');
+        const holoceneGroup = document.getElementById('biome-holocene');
+
+        if (isTurkana) {
+          aridBase.setAttribute('fill-opacity', '0.08');
+          aridEncroach.setAttribute('fill-opacity', '0');
+          aridTexture.style.opacity = '0.12';
+          holoceneGroup.style.opacity = '1';
+          hudAridLabel.textContent = 'Holocene Green Woodland';
+        } else {
+          holoceneGroup.style.opacity = '0';
+          aridBase.setAttribute('fill-opacity', '0.52');
+          aridTexture.style.opacity = '1';
+          hudAridLabel.textContent = cover < 35 ? 'Expanding Arid Scrubland' : 'Arid Acacia-Commiphora Scrub';
+
+          const corridorBuffer = state.corridor ? 0.25 : 0;
+          const encroachOpacity = Math.max(0, Math.min(0.76, ((55 - cover) / 50) * 0.78 - corridorBuffer));
+          aridEncroach.setAttribute('fill-opacity', encroachOpacity.toFixed(2));
+        }
+
+        // 3. Scale & Opacity of Montane Closed-Canopy Polygons & Water Tower Halos
+        const canopyScale = isTurkana ? 1.24 : (0.42 + (cover / 100) * 0.82);
+        const canopyOpacity = isTurkana ? 0.96 : Math.max(0.32, 0.28 + (cover / 100) * 0.7);
+        document.querySelectorAll('.montane-canopy-cluster').forEach(clusterEl => {
+          clusterEl.style.transform = `scale(${canopyScale.toFixed(2)})`;
+          clusterEl.style.opacity = canopyOpacity.toFixed(2);
+        });
+
+        document.querySelectorAll('.water-tower-node').forEach((node, idx) => {
+          const baseR = projectedTowers[idx] ? projectedTowers[idx].baseRadius : 28;
+          const canopyCircle = node.querySelector('.tower-canopy');
+          if (canopyCircle) {
+            canopyCircle.setAttribute('r', (baseR * canopyScale).toFixed(1));
+            canopyCircle.setAttribute('opacity', Math.max(0.25, cover / 100));
+          }
+        });
+
+        // 4. Heat Dome Opacity (high when forest cover drops in modern mode)
+        const heatOpacity = isTurkana ? 0 : Math.max(0.05, (68 - effectiveCover) / 68) * 0.88;
+        heatDomesLayer.setAttribute('opacity', heatOpacity.toFixed(2));
+
+        // 5. Ancient Green Turkana Overlay & Mega-Lake
+        ancientGreenOverlay.setAttribute('opacity', isTurkana ? '0.68' : '0');
+        megaTurkanaLayer.setAttribute('opacity', isTurkana ? '1' : '0');
+
+        // 6. Dryland Agroforestry Corridor
+        agroforestryCorridor.setAttribute('opacity', (state.corridor && !isTurkana) ? '0.96' : '0');
+
+        // 7. Slider & Badge Visuals
+        percentBadge.textContent = isTurkana ? 'Holocene Lush' : `${state.cover}%`;
+        if (isTurkana || effectiveCover >= 70) {
+          percentBadge.className = 'px-3 py-1 rounded-xl font-mono text-sm font-bold bg-emerald-500/15 text-emerald-800 border border-emerald-500/30';
+        } else if (effectiveCover >= 35) {
+          percentBadge.className = 'px-3 py-1 rounded-xl font-mono text-sm font-bold bg-amber-500/15 text-amber-800 border border-amber-500/30';
+        } else {
+          percentBadge.className = 'px-3 py-1 rounded-xl font-mono text-sm font-bold bg-terracotta/15 text-terracotta border border-terracotta/30';
+        }
+
+        // 8. Telemetry & Narrative Copy
+        if (isTurkana) {
+          eraBadge.textContent = '10,000 BP • AFRICAN HUMID PERIOD';
+          eraBadge.className = 'px-3 py-1 rounded-full text-xs font-mono font-semibold bg-sky-400/20 text-sky-200 border border-sky-300/30';
+          statusPill.textContent = 'ANCIENT GREEN TURKANA';
+          statusPill.className = 'px-3 py-1 rounded-full text-xs font-mono font-semibold bg-sky-400/20 text-sky-200 border border-sky-300/30';
+          feedbackText.textContent = 'Strong orbital monsoons once pushed humid ocean winds all the way across Northern Kenya, sustaining savanna woodlands and swelling Lake Turkana 100 meters higher into the Nile basin.';
+          metricReach.textContent = '650+ km';
+          metricRecycling.textContent = '52%';
+          metricRivers.textContent = 'Overflowing';
+          metricRivers.className = 'font-serif text-xl sm:text-2xl font-bold text-sky-300 mt-0.5 block';
+          snapshotQuote.textContent = '"10,000 years ago, Green Turkana overflowed into the Nile until shifting winds cut off northern rain. Today, protecting Kenya’s Water Towers keeps our modern monsoon pump alive."';
+        } else {
+          eraBadge.textContent = 'MODERN ERA • MONSOON RELAY';
+          eraBadge.className = 'px-3 py-1 rounded-full text-xs font-mono font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30';
+
+          const reachKm = Math.round(115 + (effectiveCover * 3.7));
+          const recyclingPct = Math.round(8 + (effectiveCover * 0.42));
+          metricReach.textContent = `${reachKm} km`;
+          metricRecycling.textContent = `${recyclingPct}%`;
+
+          if (effectiveCover < 30) {
+            statusPill.textContent = 'CRITICAL DEGRADATION';
+            statusPill.className = 'px-3 py-1 rounded-full text-xs font-mono font-semibold bg-terracotta/30 text-amber-200 border border-terracotta/50';
+            feedbackText.textContent = 'Heat domes dominate the highlands and arid scrub pushes southward. Ocean moisture stalls near the coast, river basins suffer severe dry-ups, and desertification expands.';
+            metricRivers.textContent = 'Severe Dry-Up';
+            metricRivers.className = 'font-serif text-xl sm:text-2xl font-bold text-amber-400 mt-0.5 block';
+            snapshotQuote.textContent = `"At ${state.cover}% Water Tower cover, heat domes block Indian Ocean rain clouds and arid scrub pushes south. Restoring Kenya's highland forests is urgent water security."`;
+          } else if (effectiveCover < 70) {
+            statusPill.textContent = 'FRAGILE BASELINE';
+            statusPill.className = 'px-3 py-1 rounded-full text-xs font-mono font-semibold bg-amber-400/20 text-amber-200 border border-amber-300/30';
+            feedbackText.textContent = 'Partial moisture recycling continues, but erratic rains and prolonged dry spells threaten agriculture, wildlife corridors, and hydropower reservoirs.';
+            metricRivers.textContent = 'Seasonal';
+            metricRivers.className = 'font-serif text-xl sm:text-2xl font-bold text-amber-300 mt-0.5 block';
+            snapshotQuote.textContent = `"At ${state.cover}% Water Tower cover, Kenya's Biotic Pump pulls monsoon moisture ~${reachKm} km inland—but restoring native canopies is essential to stabilize our rains."`;
+          } else {
+            statusPill.textContent = 'RESTORED BIOTIC PUMP';
+            statusPill.className = 'px-3 py-1 rounded-full text-xs font-mono font-semibold bg-emerald-400/25 text-emerald-200 border border-emerald-300/40';
+            feedbackText.textContent = 'Strong low-pressure condensation pulls monsoon winds deep inland. Downwind rainfall stabilizes, groundwater tables rise, and perennial rivers flow year-round.';
+            metricRivers.textContent = 'Perennial';
+            metricRivers.className = 'font-serif text-xl sm:text-2xl font-bold text-emerald-300 mt-0.5 block';
+            snapshotQuote.textContent = `"Restoring Kenya's Water Towers to ${state.cover}% canopy cover pulls Indian Ocean moisture ${reachKm} km inland and recycles ${recyclingPct}% of our rain!"`;
+          }
+        }
+
+        resizeCanvas();
+      }
+
+      // --- 7. EVENT LISTENERS & INTERACTIONS ---
+      slider.addEventListener('input', (e) => {
+        state.era = 'modern';
+        state.cover = parseInt(e.target.value, 10);
+        updateEraButtons();
+        syncSimulationUI();
+      });
+
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.era = 'modern';
+          state.cover = parseInt(btn.dataset.preset, 10);
+          slider.value = state.cover;
+          updateEraButtons();
+          syncSimulationUI();
+        });
+      });
+
+      toggleCorridorBtn.addEventListener('click', () => {
+        state.era = 'modern';
+        state.corridor = !state.corridor;
+        toggleCorridorBtn.setAttribute('aria-checked', String(state.corridor));
+        if (state.corridor) {
+          toggleCorridorBtn.classList.replace('bg-ink/20', 'bg-leaf');
+          corridorKnob.classList.replace('translate-x-0', 'translate-x-5');
+        } else {
+          toggleCorridorBtn.classList.replace('bg-leaf', 'bg-ink/20');
+          corridorKnob.classList.replace('translate-x-5', 'translate-x-0');
+        }
+        updateEraButtons();
+        syncSimulationUI();
+      });
+
+      btnToggleBiomes.addEventListener('click', () => {
+        state.showBiomes = !state.showBiomes;
+        syncSimulationUI();
+      });
+
+      // Clickable Ecological Biomes (on map & HUD legend)
+      document.querySelectorAll('.biome-zone').forEach(zone => {
+        zone.addEventListener('click', () => {
+          const info = BIOME_INFO[zone.dataset.biome];
+          if (info) showInspectorCard(info);
+        });
+      });
+
+      document.querySelectorAll('[data-biome-btn]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const info = BIOME_INFO[btn.dataset.biomeBtn];
+          if (info) showInspectorCard(info);
+        });
+      });
+
+      agroforestryCorridor.addEventListener('click', () => {
+        showInspectorCard(BIOME_INFO.corridor);
+      });
+
+      btnSeasonLong.addEventListener('click', () => {
+        state.season = 'long';
+        seasonBadge.textContent = 'SE Monsoon (Long Rains)';
+        btnSeasonLong.className = 'py-2.5 px-3 rounded-xl text-xs font-semibold bg-monsoon text-white shadow-sm transition-all';
+        btnSeasonShort.className = 'py-2.5 px-3 rounded-xl text-xs font-semibold bg-parchment text-canopy border border-ink/10 hover:bg-ink/5 transition-all';
+      });
+
+      btnSeasonShort.addEventListener('click', () => {
+        state.season = 'short';
+        seasonBadge.textContent = 'NE Monsoon (Short Rains)';
+        btnSeasonShort.className = 'py-2.5 px-3 rounded-xl text-xs font-semibold bg-monsoon text-white shadow-sm transition-all';
+        btnSeasonLong.className = 'py-2.5 px-3 rounded-xl text-xs font-semibold bg-parchment text-canopy border border-ink/10 hover:bg-ink/5 transition-all';
+      });
+
+      function updateEraButtons() {
+        if (state.era === 'modern') {
+          btnEraModern.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-canopy text-savanna shadow-sm transition-all';
+          btnEraTurkana.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-canopy hover:bg-canopy/10 transition-all';
+        } else {
+          btnEraTurkana.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-monsoon text-white shadow-sm transition-all';
+          btnEraModern.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-canopy hover:bg-canopy/10 transition-all';
+        }
+      }
+
+      btnEraModern.addEventListener('click', () => {
+        state.era = 'modern';
+        updateEraButtons();
+        syncSimulationUI();
+      });
+
+      btnEraTurkana.addEventListener('click', () => {
+        state.era = 'turkana';
+        updateEraButtons();
+        syncSimulationUI();
+      });
+
+      document.getElementById('btn-jump-turkana').addEventListener('click', () => {
+        state.era = 'turkana';
+        updateEraButtons();
+        syncSimulationUI();
+        document.getElementById('simulator').scrollIntoView({ behavior: 'smooth' });
+      });
+
+      towerCardClose.addEventListener('click', () => {
+        towerCard.classList.add('hidden');
+      });
+
+      // Side-by-Side Comparison Focus Toggles
+      const cardIntact = document.getElementById('card-intact');
+      const cardCleared = document.getElementById('card-cleared');
+      const compGrid = document.getElementById('comparison-grid');
+      const btnBoth = document.getElementById('compare-btn-both');
+      const btnIntact = document.getElementById('compare-btn-intact');
+      const btnCleared = document.getElementById('compare-btn-cleared');
+
+      function setComparisonMode(mode) {
+        [btnBoth, btnIntact, btnCleared].forEach(b => {
+          b.className = 'px-3.5 py-1.5 rounded-xl text-xs font-semibold text-canopy';
+        });
+        if (mode === 'both') {
+          btnBoth.className = 'px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-canopy text-savanna';
+          compGrid.className = 'grid md:grid-cols-2 gap-6';
+          cardIntact.classList.remove('hidden');
+          cardCleared.classList.remove('hidden');
+        } else if (mode === 'intact') {
+          btnIntact.className = 'px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-canopy text-savanna';
+          compGrid.className = 'grid grid-cols-1 max-w-2xl mx-auto gap-6';
+          cardIntact.classList.remove('hidden');
+          cardCleared.classList.add('hidden');
+        } else {
+          btnCleared.className = 'px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-terracotta text-white';
+          compGrid.className = 'grid grid-cols-1 max-w-2xl mx-auto gap-6';
+          cardIntact.classList.add('hidden');
+          cardCleared.classList.remove('hidden');
+        }
+      }
+
+      btnBoth.addEventListener('click', () => setComparisonMode('both'));
+      btnIntact.addEventListener('click', () => setComparisonMode('intact'));
+      btnCleared.addEventListener('click', () => setComparisonMode('cleared'));
+
+      // Clipboard Helper (Uses document.execCommand('copy') for iframe compatibility)
+      let toastTimeout;
+      function copyTextWithToast(text, label = 'Copied to clipboard!') {
+        const tempInput = document.createElement('textarea');
+        tempInput.value = text;
+        tempInput.style.position = 'fixed';
+        tempInput.style.opacity = '0';
+        document.body.appendChild(tempInput);
+        tempInput.select();
+        try {
+          document.execCommand('copy');
+        } catch (err) {
+          // Fallback ignored silently
+        }
+        document.body.removeChild(tempInput);
+
+        const toast = document.getElementById('toast-banner');
+        document.getElementById('toast-message').textContent = label;
+        toast.classList.remove('opacity-0', 'translate-y-3');
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => {
+          toast.classList.add('opacity-0', 'translate-y-3');
+        }, 2600);
+      }
+
+      document.getElementById('btn-copy-snapshot').addEventListener('click', () => {
+        const shareText = `${snapshotQuote.textContent.trim()} — Explore Kenya's Rain Engine & Biotic Pump Simulator.`;
+        copyTextWithToast(shareText, 'Campaign snapshot copied for sharing!');
+      });
+
+      document.querySelectorAll('.quote-copy-card').forEach(card => {
+        card.addEventListener('click', () => {
+          const quote = card.querySelector('p').textContent.trim();
+          copyTextWithToast(quote, 'Activist quote copied!');
+        });
+      });
+
+      window.addEventListener('resize', resizeCanvas);
+
+      // Initialize Cartography & Animation Loop
+      let animationStarted = false;
+      function bootstrapSimulator() {
+        loadKenyaGeography();
+        if (!animationStarted) {
+          animationStarted = true;
+          animationLoop();
+        }
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bootstrapSimulator);
+      } else {
+        bootstrapSimulator();
+      }
+
+      if (typeof ResizeObserver !== 'undefined' && stage) {
+        const ro = new ResizeObserver(() => {
+          syncSimulationUI();
+        });
+        ro.observe(stage);
+      }
+    })();
+  </script>
+</body>
+</html>
