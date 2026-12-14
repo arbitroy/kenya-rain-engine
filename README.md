@@ -1,36 +1,78 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Kenya’s Rain Engine: Forests, Winds & The Biotic Pump
 
-## Getting Started
+> **“Trees don’t just need rain. They pull it inland.”**
 
-First, run the development server:
+An interactive climate-literacy web application and advocacy simulator illustrating how Kenya’s highland forests act as a living atmospheric engine—condensing Indian Ocean monsoon winds into inland rainfall—and what happens to our rivers, farms, and drylands when those canopies are stripped away.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+---
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## 🌍 Why This Project Exists
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Many public conversations treat tree planting solely as aesthetic conservation or carbon accounting. In East Africa, **forests are hydrological infrastructure**:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. **The Historical Warning (10,000 BP Green Turkana):** During the African Humid Period, Northern Kenya was a landscape of savanna woodlands and overflowing lakes—Lake Turkana stood nearly 100 meters higher and drained into the Nile basin. It dried out over millennia when gradual orbital shifts weakened the monsoon winds.
+2. **The Modern Emergency:** Today, deforestation across Kenya’s **Five Water Towers** (*Mau Forest Complex, Mount Kenya, the Aberdares, Cherangany Hills, and Mount Elgon*) threatens to trigger that same inland moisture cutoff within a single human generation.
 
-## Learn More
+This platform is designed for two audiences:
+- **The General Public & Students:** To build an intuitive, visual understanding of how wind currents, topography, and forest canopies interact.
+- **Grassroots Activists, CFAs & Policymakers:** To provide a persuasive visual tool and shareable campaign snapshots for defending indigenous forests and dryland restoration corridors.
 
-To learn more about Next.js, take a look at the following resources:
+---
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## ✨ Key Features
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- **Interactive Atmospheric & Biotic Pump Simulator:**
+  - **Water Tower Canopy Cover Slider (`5% – 100%`):** Adjust forest restoration across Kenya’s Five Water Towers and observe real-time shifts in low-pressure condensation pull, inland moisture penetration (`km`), rainfall recycling (`%`), and river flow stability.
+  - **Dryland Agroforestry Corridor Toggle:** Model how native tree-planting belts across *Machakos, Kitui, Laikipia, and Samburu* cool surface soils and relay ocean moisture inland while halting southward desert encroachment.
+  - **Monsoon Wind Regime Switcher:** Toggle between the **Long Rains (March–May • Southeast Monsoon)** and **Short Rains (October–December • Northeast Monsoon)**.
+  - **10,000 BP "Green Turkana" Era Mode:** Jump back to the African Humid Period to visualize Holocene savanna-woodlands and Mega-Lake Turkana overflowing into the Sobat–Nile river system.
+- **Cartographic Vegetation & Ecological Biomes Map:**
+  - Powered by **D3-geo (`d3.geoMercator`)** with embedded high-precision GeoJSON boundaries and Natural Earth TopoJSON support.
+  - Interactive inspector cards for every Water Tower and ecological biome (*Montane Closed Canopy, Savanna-Woodland Mosaic, Coastal & Mangrove Belt, and Arid Acacia-Commiphora Scrub*).
+- **Activist Toolkit & Campaign Snapshot Generator:**
+  - Generates dynamic, stat-backed scenario cards ready for 1-click sharing on WhatsApp and X.
+  - Curated grassroots talking points and native Kenyan tree rehabilitation guidelines (*Croton megalocarpus, Prunus africana, Podocarpus, Olea europaea, Melia volkensii*).
 
-## Deploy on Vercel
+---
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## 🔬 Scientific Foundations & Framing
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- **Evapotranspiration & Biogenic Cloud Seeds:** Mature indigenous trees transpire hundreds of liters of water vapor daily while releasing volatile organic compounds (terpenes, pollen, fungal spores) that act as cloud condensation nuclei.
+- **The Biotic Pump Hypothesis (Makarieva & Gorshkov):** Rapid condensation above dense forest canopies reduces local atmospheric pressure, creating a gentle vacuum that helps draw moisture-laden oceanic monsoon air deeper inland rather than letting it stall at the coast.
+- **Thermal Heat Domes:** When highland and semi-arid canopies are cleared, bare soil bakes under the equatorial sun, generating rising columns of hot, dry air that evaporate approaching clouds and deflect moist winds.
+
+*(Note: Current simulation physics use conceptual atmospheric rules designed for visual clarity. Future versions will integrate historical gridded datasets such as CHIRPS rainfall, ERA5 wind vectors, and Global Forest Watch canopy loss.)*
+
+---
+
+## 🚀 Getting Started
+
+### Running the Lightweight Prototype (`kenya-rain-engine.html`)
+The current prototype is completely self-contained with zero build steps required:
+
+1. Clone or download the repository.
+2. Open `kenya-rain-engine.html` directly in any modern browser (Chrome, Firefox, Safari, Edge), or serve it locally:
+   ```bash
+   npx serve .
+   ```
+
+### Roadmap: Next.js + Three.js 3D Relief Edition
+The next phase migrates this prototype into a full-stack **Next.js (App Router) + TypeScript + React Three Fiber (`Three.js`)** application featuring:
+- Extruded 3D topographic relief of Kenya, the Great Rift Valley, and highland Water Towers.
+- Volumetric 3D monsoon wind ribbons and instanced canopy shaders.
+- Integration of open climate & remote-sensing datasets (CHIRPS, ERA5, Global Forest Watch).
+
+---
+
+## 🤝 Contributing & Localization
+
+Contributions from ecologists, meteorologists, frontend developers, and Kenyan conservation groups are welcome! Priority areas include:
+- **Kiswahili & Local Language Localization** for broader community baraza and school outreach.
+- **County-Level Water Tower Spotlights** and Community Forest Association (CFA) directories.
+- **Real GIS / Climate Data Layer Integration** for historical rainfall and tree-cover comparisons.
+
+---
+
+## 📄 License
+
+Open-source for educational, environmental advocacy, and non-commercial conservation initiatives.
