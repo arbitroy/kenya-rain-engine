@@ -1,9 +1,20 @@
 'use client';
 
 import { motion } from 'framer-motion';
+import { useEffect, useState } from 'react';
 import { RAIN_ENGINE_COPY } from '@/data/scientificCopy';
+import { RAIN_ENGINE_PHASE_MS, RainEngineLoop } from './RainEngineLoop';
 
 export function RainEngineChapter() {
+  const [activeStep, setActiveStep] = useState(0);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setActiveStep((s) => (s + 1) % RAIN_ENGINE_COPY.steps.length);
+    }, RAIN_ENGINE_PHASE_MS);
+    return () => window.clearInterval(id);
+  }, []);
+
   return (
     <section
       id="rain-engine"
@@ -28,8 +39,20 @@ export function RainEngineChapter() {
           </p>
         </motion.div>
 
+        {/* Looping cross-section animation */}
+        <motion.div
+          initial={{ opacity: 0, y: 18 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.2 }}
+          transition={{ duration: 0.45 }}
+          className="mb-8"
+        >
+          <RainEngineLoop activeStep={activeStep} />
+        </motion.div>
+
         <div className="grid md:grid-cols-3 gap-6">
           {RAIN_ENGINE_COPY.steps.map((step, idx) => {
+            const isActive = idx === activeStep;
             const badgeBg =
               step.accent === 'leaf'
                 ? 'bg-leaf/10 text-leaf'
@@ -42,6 +65,18 @@ export function RainEngineChapter() {
                 : step.accent === 'monsoon'
                   ? 'text-monsoon'
                   : 'text-canopy';
+            const activeBorder =
+              step.accent === 'leaf'
+                ? 'border-leaf'
+                : step.accent === 'monsoon'
+                  ? 'border-monsoon'
+                  : 'border-canopy';
+            const dotBg =
+              step.accent === 'leaf'
+                ? 'bg-leaf'
+                : step.accent === 'monsoon'
+                  ? 'bg-monsoon'
+                  : 'bg-canopy';
 
             return (
               <motion.div
@@ -50,13 +85,34 @@ export function RainEngineChapter() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.2 }}
                 transition={{ duration: 0.45, delay: idx * 0.1 }}
-                className="bg-white rounded-3xl p-7 border border-ink/10 shadow-sm flex flex-col justify-between"
+                className={`bg-white rounded-3xl p-7 border-2 flex flex-col justify-between transition-all duration-500 ${
+                  isActive
+                    ? `${activeBorder} shadow-lg -translate-y-1`
+                    : 'border-ink/10 shadow-sm'
+                }`}
               >
                 <div>
-                  <div
-                    className={`w-12 h-12 rounded-2xl flex items-center justify-center font-mono font-bold text-lg mb-5 ${badgeBg}`}
-                  >
-                    {step.num}
+                  <div className="flex items-center justify-between mb-5">
+                    <div
+                      className={`w-12 h-12 rounded-2xl flex items-center justify-center font-mono font-bold text-lg ${badgeBg}`}
+                    >
+                      {step.num}
+                    </div>
+                    <span
+                      className={`inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider transition-opacity duration-500 ${tagColor} ${
+                        isActive ? 'opacity-100' : 'opacity-0'
+                      }`}
+                    >
+                      <span className="relative flex w-1.5 h-1.5">
+                        <span
+                          className={`absolute inline-flex h-full w-full rounded-full opacity-75 animate-ping ${dotBg}`}
+                        />
+                        <span
+                          className={`relative inline-flex rounded-full w-1.5 h-1.5 ${dotBg}`}
+                        />
+                      </span>
+                      Now showing
+                    </span>
                   </div>
                   <span
                     className={`font-mono text-xs uppercase tracking-wider font-semibold ${tagColor}`}

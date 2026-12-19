@@ -2,11 +2,20 @@
 
 import { motion } from 'framer-motion';
 import { ArrowUp } from 'lucide-react';
+import { useState } from 'react';
 import { GREEN_TURKANA_COPY } from '@/data/scientificCopy';
 import { useSimulationStore } from '@/store/useSimulationStore';
+import { TurkanaTimeline3D } from './TurkanaTimeline3D';
 
 export function GreenTurkanaChapter() {
   const setEra = useSimulationStore((s) => s.setEra);
+  const [timeline, setTimeline] = useState(0);
+
+  const wet = 1 - timeline;
+  const year = Math.round(10000 - 5000 * timeline);
+  const levelM = Math.round(100 * wet);
+  const monsoonPct = Math.round(100 * wet);
+  const monsoonLabel = wet >= 0.66 ? 'Strong' : wet >= 0.33 ? 'Fading' : 'Weak';
 
   const handleJumpToTurkana = () => {
     setEra('turkana');
@@ -93,6 +102,88 @@ export function GreenTurkanaChapter() {
             </div>
           </motion.div>
         </div>
+
+        {/* 3D Timeline: 5,000-year Holocene Shift */}
+        <motion.div
+          initial={{ opacity: 0, y: 18 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.2 }}
+          transition={{ duration: 0.45 }}
+          className="mt-12"
+        >
+          <span className="font-mono text-xs uppercase tracking-widest text-leaf font-semibold">
+            3D Timeline • 5,000-Year Holocene Shift
+          </span>
+          <h3 className="font-serif text-2xl sm:text-3xl font-bold text-canopy mt-1 mb-5">
+            Watch Lake Turkana and the Monsoon Change Over 5,000 Years
+          </h3>
+
+          <div className="rounded-3xl overflow-hidden border border-sky-400/25 bg-[#082538] shadow-md">
+            <div className="relative">
+              <TurkanaTimeline3D wet={wet} />
+
+              {/* Timeline readouts */}
+              <div className="pointer-events-none absolute inset-x-3 top-3 sm:inset-x-5 sm:top-5 flex items-start justify-between gap-3">
+                <div className="rounded-2xl bg-canopy/85 backdrop-blur-sm border border-sky-300/25 px-3 py-1.5">
+                  <div className="font-mono text-[11px] sm:text-xs font-semibold text-sky-200">
+                    {year.toLocaleString('en-US')} BP
+                  </div>
+                  <div className="font-mono text-[9px] sm:text-[10px] uppercase tracking-wider text-sky-100/70">
+                    {wet > 0.5 ? 'African Humid Period' : 'Orbital Drying Shift'}
+                  </div>
+                </div>
+                <div className="rounded-2xl bg-canopy/85 backdrop-blur-sm border border-sky-300/25 px-3 py-2 text-right space-y-1">
+                  <div>
+                    <span className="font-mono text-[9px] uppercase tracking-wider text-sky-200/70 block">
+                      Lake Turkana
+                    </span>
+                    <span className="font-mono text-xs sm:text-sm font-semibold text-sky-300">
+                      +{levelM} m vs today
+                    </span>
+                  </div>
+                  <div>
+                    <span className="font-mono text-[9px] uppercase tracking-wider text-sky-200/70 block">
+                      Monsoon
+                    </span>
+                    <span className="font-mono text-xs sm:text-sm font-semibold text-emerald-300">
+                      {monsoonLabel} · {monsoonPct}%
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Timeline slider */}
+            <div className="px-4 sm:px-6 pb-5 pt-3">
+              <div className="flex items-center gap-3">
+                <span className="font-mono text-[10px] text-sky-200/70 shrink-0">10,000 BP</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={timeline}
+                  onChange={(e) => setTimeline(Number(e.target.value))}
+                  className="w-full accent-sky-400 cursor-pointer"
+                  aria-label="Timeline from 10,000 to 5,000 years before present"
+                />
+                <span className="font-mono text-[10px] text-sky-200/70 shrink-0">5,000 BP</span>
+              </div>
+              <div className="flex items-center justify-between mt-1 text-[10px] font-mono text-sky-100/60">
+                <span>Strong monsoon • High lake</span>
+                <span>Weakening monsoon • Lake falls</span>
+              </div>
+            </div>
+          </div>
+
+          <p className="text-xs text-muted mt-3 leading-relaxed">
+            Drag the timeline through 5,000 years. Move back toward 10,000 BP and Lake
+            Turkana rises to its ancient shoreline, overflows toward the Nile, and the
+            monsoon arrows grow strong. Move forward toward 5,000 BP and the monsoon
+            fades, the lake falls, and the woodland pulls back. Heights are exaggerated
+            for clarity. Drag the scene to orbit.
+          </p>
+        </motion.div>
       </div>
     </section>
   );

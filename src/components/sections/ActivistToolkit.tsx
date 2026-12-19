@@ -1,11 +1,14 @@
 'use client';
 
 import { motion } from 'framer-motion';
+import { useState } from 'react';
 import { ACTIVIST_TOOLKIT_COPY } from '@/data/scientificCopy';
 import { useSimulationStore } from '@/store/useSimulationStore';
+import { ActivistMap } from './ActivistMap';
 
 export function ActivistToolkit() {
   const showToast = useSimulationStore((s) => s.showToast);
+  const [activePillar, setActivePillar] = useState(0);
 
   const handleCopyQuote = async (quote: string) => {
     try {
@@ -25,6 +28,14 @@ export function ActivistToolkit() {
       document.body.removeChild(textarea);
     }
     showToast('Activist quote copied!');
+  };
+
+  const handleSelectFromCard = (index: number) => {
+    setActivePillar(index);
+    document.getElementById('action-map')?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'start',
+    });
   };
 
   return (
@@ -80,20 +91,36 @@ export function ActivistToolkit() {
             })}
           </div>
 
+          {/* Interactive Action Map */}
+          <ActivistMap activePillar={activePillar} onSelect={setActivePillar} />
+
           {/* Three Action Pillars for Rehabilitation */}
           <div className="grid md:grid-cols-3 gap-6">
-            {ACTIVIST_TOOLKIT_COPY.pillars.map((pillar) => {
+            {ACTIVIST_TOOLKIT_COPY.pillars.map((pillar, idx) => {
+              const isActive = idx === activePillar;
               const actionTone =
                 pillar.tone === 'emerald'
                   ? 'text-emerald-300'
                   : pillar.tone === 'amber'
                     ? 'text-amber-300'
                     : 'text-sky-300';
+              const activeRing =
+                pillar.tone === 'emerald'
+                  ? 'ring-emerald-300'
+                  : pillar.tone === 'amber'
+                    ? 'ring-amber-300'
+                    : 'ring-sky-300';
 
               return (
-                <div
+                <button
                   key={pillar.action}
-                  className="p-6 rounded-3xl bg-canopy text-savanna space-y-2.5"
+                  type="button"
+                  onClick={() => handleSelectFromCard(idx)}
+                  className={`text-left p-6 rounded-3xl bg-canopy text-savanna space-y-2.5 transition-all duration-300 cursor-pointer ${
+                    isActive
+                      ? `ring-2 ${activeRing} ring-offset-2 ring-offset-parchment -translate-y-1 shadow-lg`
+                      : 'opacity-80 hover:opacity-100 hover:-translate-y-0.5'
+                  }`}
                 >
                   <span
                     className={`text-xs font-mono uppercase tracking-wider block ${actionTone}`}
@@ -106,7 +133,19 @@ export function ActivistToolkit() {
                   <p className="text-sm text-emerald-100/85 leading-relaxed">
                     {pillar.body}
                   </p>
-                </div>
+                  <span
+                    className={`inline-flex items-center gap-1.5 pt-1 text-[10px] font-mono uppercase tracking-wider ${
+                      isActive ? actionTone : 'text-emerald-100/50'
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        isActive ? 'bg-current' : 'bg-emerald-100/40'
+                      }`}
+                    />
+                    {isActive ? 'Highlighted on map' : 'Click to highlight on map'}
+                  </span>
+                </button>
               );
             })}
           </div>
