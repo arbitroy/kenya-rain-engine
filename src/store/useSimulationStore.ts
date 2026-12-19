@@ -26,9 +26,11 @@ interface SimulationState {
   era: EraMode;
   showBiomes: boolean;
   selectedFeature: SelectedInspectorFeature | null;
+  hoveredTowerId: string | null;
   cameraFocusNonce: number;
   toastMessage: string | null;
 
+  setHoveredTowerId: (towerId: string | null) => void;
   setCover: (cover: number) => void;
   toggleCorridor: () => void;
   setSeason: (season: SeasonMode) => void;
@@ -49,8 +51,11 @@ export const useSimulationStore = create<SimulationState>((set) => ({
   era: 'modern',
   showBiomes: true,
   selectedFeature: null,
+  hoveredTowerId: null,
   cameraFocusNonce: 0,
   toastMessage: null,
+
+  setHoveredTowerId: (towerId) => set({ hoveredTowerId: towerId }),
 
   setCover: (cover) =>
     set({

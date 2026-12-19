@@ -13,6 +13,7 @@ import { HydrologyLayer3D } from './HydrologyLayer3D';
 import { KenyaTerrainMesh } from './KenyaTerrainMesh';
 import { VegetationBiomes3D } from './VegetationBiomes3D';
 import { WaterTowerMarkers } from './WaterTowerMarkers';
+import { SceneLabelOverlay, SceneLabelProjector } from './SceneLabelOverlay';
 
 function CameraRig() {
   const controlsRef = useRef<CameraControls>(null);
@@ -62,11 +63,12 @@ function CameraRig() {
 export function KenyaSceneCanvas() {
   const selectedFeature = useSimulationStore((s) => s.selectedFeature);
   const resetCamera = useSimulationStore((s) => s.resetCamera);
+  const labelsRef = useRef<Map<string, HTMLDivElement>>(new Map());
 
   return (
     <div className="relative w-full h-[460px] sm:h-[580px] lg:h-[680px] rounded-2xl bg-[#051E30] border border-sky-400/30 overflow-hidden select-none shadow-inner">
       <Canvas
-        shadows
+        shadows="percentage"
         dpr={[1, 2]}
         camera={{ position: [8.2, 11.4, 12.6], fov: 38, near: 0.1, far: 120 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
@@ -98,6 +100,7 @@ export function KenyaSceneCanvas() {
           <HeatDomeEffect3D />
           <BioticPumpParticles />
           <WaterTowerMarkers />
+          <SceneLabelProjector labelsRef={labelsRef} />
           <CameraRig />
 
           <EffectComposer multisampling={0}>
@@ -110,6 +113,8 @@ export function KenyaSceneCanvas() {
           </EffectComposer>
         </Suspense>
       </Canvas>
+
+      <SceneLabelOverlay labelsRef={labelsRef} />
 
       {/* Camera Reset Pill when inspecting a tower/biome */}
       {selectedFeature && (

@@ -1,11 +1,9 @@
 'use client';
 
-import { Html } from '@react-three/drei';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import {
-  GEO_FEATURES,
   WATER_TOWERS,
   getKenyaElevationXZ,
   projectLonLat,
@@ -15,10 +13,11 @@ import { useSimulationStore } from '@/store/useSimulationStore';
 export function WaterTowerMarkers() {
   const selectTower = useSimulationStore((s) => s.selectTower);
   const selectedId = useSimulationStore((s) => s.selectedFeature?.id);
-  const era = useSimulationStore((s) => s.era);
+  const hoveredId = useSimulationStore((s) => s.hoveredTowerId);
+  const setHoveredTowerId = useSimulationStore((s) => s.setHoveredTowerId);
 
-  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const pulseRefs = useRef<(THREE.Mesh | null)[]>([]);
+  const elapsedRef = useRef(0);
   const beaconRefs = useRef<(THREE.Mesh | null)[]>([]);
 
   const projectedTowers = useMemo(() => {
@@ -29,29 +28,9 @@ export function WaterTowerMarkers() {
     });
   }, []);
 
-  const projectedCities = useMemo(() => {
-    return GEO_FEATURES.cities.map((c) => {
-      const [x, z] = projectLonLat(c.coords);
-      const y = getKenyaElevationXZ(x, z);
-      return { ...c, x, y, z };
-    });
-  }, []);
-
-  const landmarkLabels = useMemo(() => {
-    const [ltX, ltZ] = projectLonLat([36.35, 3.45]);
-    const [lvX, lvZ] = projectLonLat([33.7, -0.5]);
-    const [ioX, ioZ] = projectLonLat([41.8, -3.4]);
-    const [nileX, nileZ] = projectLonLat([34.35, 5.35]);
-    return {
-      turkana: { x: ltX, y: 0.18, z: ltZ },
-      victoria: { x: lvX, y: 0.18, z: lvZ },
-      ocean: { x: ioX, y: 0.14, z: ioZ },
-      nile: { x: nileX, y: 0.25, z: nileZ },
-    };
-  }, []);
-
-  useFrame((clockState) => {
-    const t = clockState.clock.elapsedTime;
+  useFrame((_, delta) => {
+    elapsedRef.current += Math.min(delta, 0.1);
+    const t = elapsedRef.current;
     const state = useSimulationStore.getState();
     const coverNorm = state.era === 'turkana' ? 0.96 : state.cover / 100;
 
@@ -101,11 +80,11 @@ export function WaterTowerMarkers() {
               }}
               onPointerOver={(e) => {
                 e.stopPropagation();
-                setHoveredId(tw.id);
+                setHoveredTowerId(tw.id);
                 document.body.style.cursor = 'pointer';
               }}
               onPointerOut={() => {
-                setHoveredId(null);
+                setHoveredTowerId(null);
                 document.body.style.cursor = 'auto';
               }}
             >
@@ -136,111 +115,9 @@ export function WaterTowerMarkers() {
                 toneMapped={false}
               />
             </mesh>
-
-            {/* Crisp Floating Label */}
-            <Html
-              position={[0, 0.62, 0]}
-              center
-              distanceFactor={15}
-              zIndexRange={[10, 0]}
-            >
-              <button
-                type="button"
-                onClick={() => selectTower(tw)}
-                className={`px-2 py-0.5 rounded-full font-mono text-[10px] font-bold tracking-wider whitespace-nowrap shadow-md border transition-all cursor-pointer ${
-                  isSelected
-                    ? 'bg-emerald-400 text-canopy border-white scale-110'
-                    : 'bg-slate-950/85 text-emerald-100 border-emerald-400/50 hover:bg-emerald-900/90'
-                }`}
-              >
-                {tw.shortName}
-              </button>
-            </Html>
           </group>
         );
       })}
-
-      {/* Reference Kenyan Cities */}
-      {projectedCities.map((city) => (
-        <group key={city.name} position={[city.x, city.y + 0.03, city.z]}>
-          <mesh>
-            <sphereGeometry args={[city.highlight ? 0.075 : 0.055, 12, 12]} />
-            <meshStandardMaterial
-              color={city.highlight ? '#34D399' : '#F8FAFC'}
-              emissive={city.highlight ? '#10B981' : '#94A3B8'}
-              emissiveIntensity={0.4}
-            />
-          </mesh>
-          <Html
-            position={[0, 0.16, 0]}
-            center
-            distanceFactor={18}
-            zIndexRange={[5, 0]}
-            style={{ pointerEvents: 'none' }}
-          >
-            <span
-              className={`font-sans uppercase tracking-wider whitespace-nowrap drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] ${
-                city.highlight
-                  ? 'text-[10px] font-extrabold text-white'
-                  : 'text-[9px] font-semibold text-slate-200/85'
-              }`}
-            >
-              {city.name}
-            </span>
-          </Html>
-        </group>
-      ))}
-
-      {/* Geographic Water & Region Labels */}
-      <Html
-        position={[landmarkLabels.turkana.x, landmarkLabels.turkana.y, landmarkLabels.turkana.z]}
-        center
-        distanceFactor={20}
-        zIndexRange={[4, 0]}
-        style={{ pointerEvents: 'none' }}
-      >
-        <span className="font-mono text-[9px] font-bold tracking-widest text-sky-200 whitespace-nowrap drop-shadow-[0_1px_3px_rgba(8,47,73,0.95)]">
-          {era === 'turkana' ? 'MEGA-LAKE TURKANA' : 'LAKE TURKANA'}
-        </span>
-      </Html>
-
-      <Html
-        position={[landmarkLabels.victoria.x, landmarkLabels.victoria.y, landmarkLabels.victoria.z]}
-        center
-        distanceFactor={20}
-        zIndexRange={[4, 0]}
-        style={{ pointerEvents: 'none' }}
-      >
-        <span className="font-mono text-[9px] font-bold tracking-widest text-sky-200 whitespace-nowrap drop-shadow-[0_1px_3px_rgba(8,47,73,0.95)]">
-          LAKE VICTORIA
-        </span>
-      </Html>
-
-      <Html
-        position={[landmarkLabels.ocean.x, landmarkLabels.ocean.y, landmarkLabels.ocean.z]}
-        center
-        distanceFactor={22}
-        zIndexRange={[4, 0]}
-        style={{ pointerEvents: 'none' }}
-      >
-        <span className="font-mono text-[10px] font-extrabold tracking-[0.22em] text-sky-300/90 whitespace-nowrap">
-          INDIAN OCEAN
-        </span>
-      </Html>
-
-      {era === 'turkana' && (
-        <Html
-          position={[landmarkLabels.nile.x, landmarkLabels.nile.y, landmarkLabels.nile.z]}
-          center
-          distanceFactor={18}
-          zIndexRange={[6, 0]}
-          style={{ pointerEvents: 'none' }}
-        >
-          <span className="px-2 py-0.5 rounded-full bg-sky-950/85 border border-sky-300/50 font-mono text-[9px] font-bold text-sky-200 whitespace-nowrap">
-            Sobat–Nile Overflow
-          </span>
-        </Html>
-      )}
     </group>
   );
 }

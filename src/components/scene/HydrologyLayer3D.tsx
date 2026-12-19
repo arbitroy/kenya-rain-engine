@@ -51,6 +51,7 @@ export function HydrologyLayer3D() {
   const nileMeshRef = useRef<THREE.Mesh>(null);
 
   const turkanaMixRef = useRef(0);
+  const elapsedRef = useRef(0);
 
   const {
     victoriaGeo,
@@ -100,7 +101,8 @@ export function HydrologyLayer3D() {
     };
   }, [victoriaGeo, turkanaGeo, megaTurkanaGeo, nileTubeGeo, riverGeos]);
 
-  useFrame((clockState, delta) => {
+  useFrame((_, delta) => {
+    elapsedRef.current += Math.min(delta, 0.1);
     const state = useSimulationStore.getState();
     const isTurkana = state.era === 'turkana';
     const effectiveCover = isTurkana
@@ -110,7 +112,7 @@ export function HydrologyLayer3D() {
     const k = Math.min(1, delta * 4.5);
     turkanaMixRef.current += ((isTurkana ? 1 : 0) - turkanaMixRef.current) * k;
 
-    const pulse = 0.88 + 0.12 * Math.sin(clockState.clock.elapsedTime * 2.2);
+    const pulse = 0.88 + 0.12 * Math.sin(elapsedRef.current * 2.2);
 
     // River glow intensity scales with canopy cover & biotic pump strength
     const riverEmissive = (0.28 + effectiveCover * 1.15) * pulse;

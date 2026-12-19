@@ -224,9 +224,11 @@ export function BioticPumpParticles() {
   }, [ribbonGeo, ribbonMat, rainGeo, rainMat, cloudGeo, cloudMat, towerNodes]);
 
   const rainCursorRef = useRef(0);
+  const elapsedRef = useRef(0);
 
-  useFrame((clockState, delta) => {
+  useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
+    elapsedRef.current += Math.min(delta, 0.1);
     const state = useSimulationStore.getState();
     const isTurkana = state.era === 'turkana';
     const isShort = state.season === 'short';
@@ -241,7 +243,7 @@ export function BioticPumpParticles() {
     const colArr = colAttr.array as Float32Array;
 
     const rainDrops = rainDropsRef.current;
-    const tNow = clockState.clock.elapsedTime;
+    const tNow = elapsedRef.current;
 
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
