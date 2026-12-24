@@ -3,19 +3,57 @@
 import { motion } from 'framer-motion';
 import { ArrowUp } from 'lucide-react';
 import { useState } from 'react';
+import { KenyaTimelineScene } from '@/components/illustrations/KenyaTimelineScene';
 import { GREEN_TURKANA_COPY } from '@/data/scientificCopy';
 import { useSimulationStore } from '@/store/useSimulationStore';
-import { TurkanaTimeline3D } from './TurkanaTimeline3D';
+
+const TIMELINE_ERAS = [
+  {
+    index: 0,
+    era: 'Era 01 • ~10,000–5,000 BP',
+    title: 'Ancient Green Sahara',
+    badge: 'Humid Northern Kenya',
+    summary:
+      'Deep cerulean waters swell Lake Turkana across the northern basin while dense acacia and highland canopies blanket the hills under steady monsoon rains.',
+    accent: 'border-sky-400 bg-sky-500/15 text-sky-200',
+    dot: 'bg-sky-400',
+  },
+  {
+    index: 1,
+    era: 'Era 02 • Pre-1900s',
+    title: 'Balanced Water Towers',
+    badge: 'Pre-Colonial Equilibrium',
+    summary:
+      'Lake Turkana recedes to an arid-edge basin and coastal plains warm to ochre-sage, while lush montane forest towers pull eastern moisture ribbons inland.',
+    accent: 'border-emerald-400 bg-emerald-500/15 text-emerald-200',
+    dot: 'bg-emerald-400',
+  },
+  {
+    index: 2,
+    era: 'Era 03 • 1960s–Present',
+    title: 'Modern Deforestation',
+    badge: 'Heat & Canopy Loss',
+    summary:
+      'Half the outer highland canopy is cleared into stumps. Dry terracotta slopes radiate amber heat shimmer, pushing thinning clouds past without rain.',
+    accent: 'border-terracotta bg-terracotta/20 text-amber-200',
+    dot: 'bg-terracotta',
+  },
+  {
+    index: 3,
+    era: 'Era 04 • 2030s–Future',
+    title: 'Restored Biotic Pump',
+    badge: 'Connected Corridors',
+    summary:
+      'Staggered reforestation heals corridors back to deep moss. Cerulean streams carve down valleys as pale-cyan vapor plumes rebuild rain clouds overhead.',
+    accent: 'border-cyan-400 bg-cyan-500/15 text-cyan-200',
+    dot: 'bg-cyan-400',
+  },
+] as const;
 
 export function GreenTurkanaChapter() {
   const setEra = useSimulationStore((s) => s.setEra);
-  const [timeline, setTimeline] = useState(0);
-
-  const wet = 1 - timeline;
-  const year = Math.round(10000 - 5000 * timeline);
-  const levelM = Math.round(100 * wet);
-  const monsoonPct = Math.round(100 * wet);
-  const monsoonLabel = wet >= 0.66 ? 'Strong' : wet >= 0.33 ? 'Fading' : 'Weak';
+  const [activeEraIndex, setActiveEraIndex] = useState(0);
+  const currentEra = TIMELINE_ERAS[activeEraIndex];
 
   const handleJumpToTurkana = () => {
     setEra('turkana');
@@ -103,7 +141,7 @@ export function GreenTurkanaChapter() {
           </motion.div>
         </div>
 
-        {/* 3D Timeline: 5,000-year Holocene Shift */}
+        {/* 3D Timeline: Four Eras of Kenya's Moisture Engine */}
         <motion.div
           initial={{ opacity: 0, y: 18 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -111,78 +149,78 @@ export function GreenTurkanaChapter() {
           transition={{ duration: 0.45 }}
           className="mt-12"
         >
-          <span className="font-mono text-xs uppercase tracking-widest text-leaf font-semibold">
-            3D Timeline • 5,000-Year Holocene Shift
-          </span>
-          <h3 className="font-serif text-2xl sm:text-3xl font-bold text-canopy mt-1 mb-5">
-            Watch Lake Turkana and the Monsoon Change Over 5,000 Years
-          </h3>
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-5">
+            <div>
+              <span className="font-mono text-xs uppercase tracking-widest text-leaf font-semibold">
+                3D Diorama Timeline • Four Ecological Eras
+              </span>
+              <h3 className="font-serif text-2xl sm:text-3xl font-bold text-canopy mt-1">
+                From Ancient Green Turkana to a Restored Biotic Pump
+              </h3>
+            </div>
+            <span className="font-mono text-xs text-muted">
+              Move pointer to tilt • Select an era below
+            </span>
+          </div>
 
-          <div className="rounded-3xl overflow-hidden border border-sky-400/25 bg-[#082538] shadow-md">
+          <div className="rounded-3xl overflow-hidden border border-ink/10 bg-gradient-to-b from-[#ECE8E0] to-[#F7F6F2] shadow-md">
             <div className="relative">
-              <TurkanaTimeline3D wet={wet} />
+              <KenyaTimelineScene activeEraIndex={activeEraIndex} />
 
-              {/* Timeline readouts */}
+              {/* Active Era Badge */}
               <div className="pointer-events-none absolute inset-x-3 top-3 sm:inset-x-5 sm:top-5 flex items-start justify-between gap-3">
-                <div className="rounded-2xl bg-canopy/85 backdrop-blur-sm border border-sky-300/25 px-3 py-1.5">
-                  <div className="font-mono text-[11px] sm:text-xs font-semibold text-sky-200">
-                    {year.toLocaleString('en-US')} BP
+                <div className="rounded-2xl bg-canopy/90 backdrop-blur-sm border border-white/15 px-3.5 py-2 text-white">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-emerald-300 font-semibold">
+                    {currentEra.era}
                   </div>
-                  <div className="font-mono text-[9px] sm:text-[10px] uppercase tracking-wider text-sky-100/70">
-                    {wet > 0.5 ? 'African Humid Period' : 'Orbital Drying Shift'}
+                  <div className="font-serif text-sm sm:text-base font-bold leading-snug">
+                    {currentEra.title}
                   </div>
                 </div>
-                <div className="rounded-2xl bg-canopy/85 backdrop-blur-sm border border-sky-300/25 px-3 py-2 text-right space-y-1">
-                  <div>
-                    <span className="font-mono text-[9px] uppercase tracking-wider text-sky-200/70 block">
-                      Lake Turkana
-                    </span>
-                    <span className="font-mono text-xs sm:text-sm font-semibold text-sky-300">
-                      +{levelM} m vs today
-                    </span>
-                  </div>
-                  <div>
-                    <span className="font-mono text-[9px] uppercase tracking-wider text-sky-200/70 block">
-                      Monsoon
-                    </span>
-                    <span className="font-mono text-xs sm:text-sm font-semibold text-emerald-300">
-                      {monsoonLabel} · {monsoonPct}%
-                    </span>
-                  </div>
+                <div className="hidden sm:block rounded-2xl bg-white/85 backdrop-blur-sm border border-ink/10 px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider text-canopy font-semibold">
+                  {currentEra.badge}
                 </div>
               </div>
             </div>
 
-            {/* Timeline slider */}
-            <div className="px-4 sm:px-6 pb-5 pt-3">
-              <div className="flex items-center gap-3">
-                <span className="font-mono text-[10px] text-sky-200/70 shrink-0">10,000 BP</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.01}
-                  value={timeline}
-                  onChange={(e) => setTimeline(Number(e.target.value))}
-                  className="w-full accent-sky-400 cursor-pointer"
-                  aria-label="Timeline from 10,000 to 5,000 years before present"
-                />
-                <span className="font-mono text-[10px] text-sky-200/70 shrink-0">5,000 BP</span>
-              </div>
-              <div className="flex items-center justify-between mt-1 text-[10px] font-mono text-sky-100/60">
-                <span>Strong monsoon • High lake</span>
-                <span>Weakening monsoon • Lake falls</span>
+            {/* 4 Step-Navigable Era Cards */}
+            <div className="p-4 sm:p-5 bg-canopy text-savanna border-t border-ink/10">
+              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {TIMELINE_ERAS.map((item) => {
+                  const isActive = item.index === activeEraIndex;
+                  return (
+                    <button
+                      key={item.index}
+                      type="button"
+                      onClick={() => setActiveEraIndex(item.index)}
+                      className={`text-left rounded-2xl p-3.5 border transition-all cursor-pointer ${
+                        isActive
+                          ? `${item.accent} shadow-sm`
+                          : 'border-white/10 bg-white/5 hover:bg-white/10 text-emerald-50/80'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span className="font-mono text-[10px] uppercase tracking-wider opacity-85">
+                          {item.era}
+                        </span>
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 ${
+                            isActive ? item.dot : 'bg-white/25'
+                          }`}
+                        />
+                      </div>
+                      <div className="font-serif text-sm font-bold text-white mb-1">
+                        {item.title}
+                      </div>
+                      <p className="text-[11px] leading-relaxed opacity-85">
+                        {item.summary}
+                      </p>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>
-
-          <p className="text-xs text-muted mt-3 leading-relaxed">
-            Drag the timeline through 5,000 years. Move back toward 10,000 BP and Lake
-            Turkana rises to its ancient shoreline, overflows toward the Nile, and the
-            monsoon arrows grow strong. Move forward toward 5,000 BP and the monsoon
-            fades, the lake falls, and the woodland pulls back. Heights are exaggerated
-            for clarity. Drag the scene to orbit.
-          </p>
         </motion.div>
       </div>
     </section>

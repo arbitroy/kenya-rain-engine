@@ -2,6 +2,7 @@
 
 import { motion } from 'framer-motion';
 import { useState } from 'react';
+import { DeforestationScene } from '@/components/illustrations/DeforestationScene';
 import { TIPPING_POINT_COPY } from '@/data/scientificCopy';
 
 type CompareMode = 'both' | 'intact' | 'cleared';
@@ -53,6 +54,47 @@ export function TippingPointChapter() {
             </button>
           </div>
         </div>
+
+        {/* 3D Split-Composition Cutaway */}
+        <motion.div
+          initial={{ opacity: 0, y: 18 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.2 }}
+          transition={{ duration: 0.45 }}
+          className="mb-8 rounded-3xl overflow-hidden border border-ink/10 bg-[#F7F6F2] shadow-md"
+        >
+          <div className="relative">
+            <DeforestationScene embedded />
+
+            <div className="pointer-events-none absolute inset-x-3 top-3 sm:inset-x-5 sm:top-5 flex items-start justify-between gap-3">
+              <div className="rounded-2xl bg-emeraldDeep/90 backdrop-blur-sm border border-emerald-400/25 px-3 py-1.5 text-white">
+                <span className="font-mono text-[10px] uppercase tracking-wider text-emerald-300 block font-semibold">
+                  Left • Intact Forest
+                </span>
+                <span className="text-[11px] text-emerald-50/90">
+                  Dark loam, cool canopy & falling rain
+                </span>
+              </div>
+              <div className="rounded-2xl bg-white/90 backdrop-blur-sm border border-terracotta/30 px-3 py-1.5 text-right">
+                <span className="font-mono text-[10px] uppercase tracking-wider text-terracotta block font-semibold">
+                  Right • Cleared Slope
+                </span>
+                <span className="text-[11px] text-ink">
+                  Cracked earth, heat shimmer & rain shadow
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="px-5 py-3.5 bg-white/90 border-t border-ink/10 text-xs text-muted leading-relaxed">
+            <strong className="text-canopy">Split Cutaway Comparison:</strong>{' '}
+            Drag to orbit around the dividing seam. On the left, rich dark loam and a
+            dense emerald canopy sustain a calm rain cloud; on the right, cut stumps on
+            cracked terracotta soil radiate{' '}
+            <strong className="text-terracotta">amber heat-shimmer columns</strong>{' '}
+            that break up clouds into a dispersing grey rain-shadow drift.
+          </div>
+        </motion.div>
 
         <div
           className={
